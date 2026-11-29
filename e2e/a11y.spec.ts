@@ -19,7 +19,9 @@ interface AxeResult {
 async function scan(page: Page): Promise<AxeViolation[]> {
   await page.addScriptTag({ path: axePath });
   const result = await page.evaluate(async (): Promise<AxeResult> => {
-    const axe = (window as unknown as { axe: { run: (c: Document, o: object) => Promise<AxeResult> } }).axe;
+    const axe = (
+      window as unknown as { axe: { run: (c: Document, o: object) => Promise<AxeResult> } }
+    ).axe;
     return axe.run(document, {
       runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] },
     });

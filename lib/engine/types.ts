@@ -1,23 +1,27 @@
-/** Shared domain types for the AirWise impact engine. Types only: no runtime code. */
+/** The engine's vocabulary: households, plans and what a simulated day returns. */
 
+/** How well sealed the home is. */
 export type Home = "sealed" | "typical" | "leaky";
-export type Commute = "walk" | "cycle" | "bike" | "car" | "ev" | "bus" | "metro";
-export type Cooking = "wood" | "lpg" | "induction";
-export type Mask = "none" | "cloth" | "n95";
-export type PurifierKind = "hepa" | "boxfan";
 
-/** The household facts a person gives us once; every number the app shows derives from these. */
+/** How the household travels, which sets speed and exposure. */
+export type Commute = "walk" | "cycle" | "bike" | "car" | "ev" | "bus" | "metro";
+
+/** The cooking fuel, which sets indoor smoke. */
+export type Cooking = "wood" | "lpg" | "induction";
+
+/** The mask worn outdoors. */
+export type Mask = "none" | "cloth" | "n95";
+
+/** Who the model is computing for. */
 export interface Profile {
   home: Home;
   commute: Commute;
-  /** One-way commute distance, km. */
-  km: number;
+  km: number; // one-way
   cooking: Cooking;
-  /** A child, older adult, or someone with asthma or a heart condition lives here. */
-  vulnerable: boolean;
+  vulnerable: boolean; // child, older adult, asthma/heart condition in the household
 }
 
-/** The set of actions a person has switched on. */
+/** The fixes switched on. Simulated against NO_PLAN to get the saving. */
 export interface Plan {
   purifier: boolean;
   /** Which kind of purifier, when one is in the plan. Defaults to HEPA. */
@@ -29,44 +33,30 @@ export interface Plan {
   sealGaps: boolean;
 }
 
-export type Tone = "good" | "moderate" | "sensitive" | "unhealthy" | "severe" | "hazardous";
+/** A plan with every fix off: the baseline each saving is measured against. */
+export const NO_PLAN: Plan = {
+  purifier: false,
+  mask: "none",
+  shiftOutdoor: false,
+  swapCommute: null,
+  induction: false,
+  sealGaps: false,
+};
 
-/** An AQI band: how to name it, draw it (icon, never colour alone) and what to do about it. */
-export interface Category {
-  label: string;
-  tone: Tone;
-  icon: string;
-  advice: string;
-}
+/** The kind of purifier in the plan. */
+export type PurifierKind = "hepa" | "boxfan";
 
 /** The result of simulating one day for a profile and plan. */
 export interface Sim {
-  /** Time-weighted personal exposure, µg/m³. */
-  meanPm: number;
-  /** Cigarettes' worth of PM2.5 breathed over the day. */
+  meanPm: number; // time-weighted personal exposure, µg/m³
   cigs: number;
-  /** Share of the daily dose by setting, each 0..1. */
-  parts: { indoor: number; commute: number; outdoor: number; cooking: number };
-  /** Commute CO₂e for a round trip, kg. */
+  parts: { indoor: number; commute: number; outdoor: number; cooking: number }; // share of daily dose, 0..1
   co2Kg: number;
   outdoorHour: number;
   commute: Commute;
-  /** The day's dose hour by hour (µg/m³ x hours). Sums to the whole day, so a part of the day can be added up consistently. */
+  /**
+   * The day's dose hour by hour (µg/m³ x hours). Sums to the whole day, so a part of the day can be
+   * added up consistently.
+   */
   perHour: number[];
-}
-
-/** One recommended action with its solo effect and the working behind it. */
-export interface ActionResult {
-  id: keyof Plan | "mask-n95" | "mask-cloth" | "swap";
-  title: string;
-  detail: string;
-  cost: string;
-  savedPm: number;
-  savedPct: number;
-  savedCigs: number;
-  savedCo2Kg: number;
-  math: string[];
-  apply: (plan: Plan) => Plan;
-  isOn: (plan: Plan) => boolean;
-  applicable: boolean;
 }

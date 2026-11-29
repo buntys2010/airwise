@@ -1,17 +1,22 @@
+/** Device-only save of the profile and city in localStorage, safe when storage is blocked. */
 import { COMMUTES, COOKINGS, HOMES } from "./chat";
-import { CITIES } from "./data";
-import type { Profile } from "./engine";
+import { CITIES } from "./cities";
+import type { Profile } from "./engine/model";
+import { asRecord, isRecord } from "./json";
 
 /**
  * Device-only save. The profile and last city live in this browser's localStorage and nowhere else.
- * Every access is wrapped: if storage is blocked (private mode, policy) the app works and says "Not saved on this phone".
+ * Every access is wrapped: if storage is blocked (private mode, policy) the app works and says
+ * "Not saved on this phone".
  */
 export interface Saved {
   city: string;
   profile: Profile;
 }
 
+/** The localStorage key. The version suffix lets a future format change start clean. */
 export const STORE_KEY = "airwise.saved.v1";
+/** What reading the saved choices found. */
 export type StoreState = "saved" | "blocked" | "empty";
 
 type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem">;
@@ -25,20 +30,25 @@ const defaultStorage = (): StorageLike | null => {
 
 /** Validates whatever was stored: a tampered or old entry is ignored rather than trusted. */
 export function sanitizeSaved(raw: unknown): Saved | null {
-  if (!raw || typeof raw !== "object") return null;
-  const r = raw as Record<string, unknown>;
-  const p = (r.profile && typeof r.profile === "object" ? r.profile : {}) as Record<string, unknown>;
-  const city = CITIES.find((c) => c.id === r.city);
-  const home = HOMES.find((h) => h === p.home),
-    commute = COMMUTES.find((c) => c === p.commute),
-    cooking = COOKINGS.find((c) => c === p.cooking);
+  if (!isRecord(raw)) return null;
+  const fields = raw;
+  const storedProfile = asRecord(fields.profile);
+  const city = CITIES.find((c) => c.id === fields.city);
+  const home = HOMES.find((h) => h === storedProfile.home),
+    commute = COMMUTES.find((c) => c === storedProfile.commute),
+    cooking = COOKINGS.find((c) => c === storedProfile.cooking);
   const km =
-    typeof p.km === "number" && Number.isFinite(p.km) ? Math.min(60, Math.max(0, Math.round(p.km))) : null;
+    typeof storedProfile.km === "number" && Number.isFinite(storedProfile.km)
+      ? Math.min(60, Math.max(0, Math.round(storedProfile.km)))
+      : null;
   if (!city || !home || !commute || !cooking || km === null) return null;
-  return { city: city.id, profile: { home, commute, cooking, km, vulnerable: p.vulnerable === true } };
+  return {
+    city: city.id,
+    profile: { home, commute, cooking, km, vulnerable: storedProfile.vulnerable === true },
+  };
 }
 
-/** The household saved on this device, and whether saving works here. */
+/** The choices saved on this device, with a state that says whether storage was empty, saved or blocked. */
 export function readSaved(storage: StorageLike | null = defaultStorage()): {
   data: Saved | null;
   state: StoreState;
@@ -54,8 +64,11 @@ export function readSaved(storage: StorageLike | null = defaultStorage()): {
   }
 }
 
-/** Saves the household on this device only. Returns whether it was saved or storage is blocked. */
-export function writeSaved(data: Saved, storage: StorageLike | null = defaultStorage()): StoreState {
+/** Saves the user's choices on this device only. Returns 'blocked' if storage is unavailable. */
+export function writeSaved(
+  data: Saved,
+  storage: StorageLike | null = defaultStorage(),
+): StoreState {
   if (!storage) return "blocked";
   try {
     storage.setItem(STORE_KEY, JSON.stringify(data));

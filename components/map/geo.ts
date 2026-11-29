@@ -1,7 +1,8 @@
-/** Map geometry: the outline of India, the projection from longitude and latitude, and hand-placed city labels. */
+/** The map's geometry: a hand-drawn outline of India, the projection and the label placements. */
+import { CITIES } from "@/lib/cities";
 
 /** A rough outline of India, [longitude, latitude]. Schematic, drawn by hand, not for navigation. */
-const OUTLINE: [number, number][] = [
+export const OUTLINE: [number, number][] = [
   [68.2, 23.6],
   [70.3, 24.4],
   [70.9, 26.4],
@@ -57,21 +58,22 @@ const OUTLINE: [number, number][] = [
   [70.9, 20.7],
   [69.2, 22.2],
 ];
-const W = 620;
-const H = 680;
-const LON0 = 67;
-const LON1 = 98.5;
-const LAT0 = 6;
-const LAT1 = 38;
-/** Horizontal map position of a longitude, in SVG units. */
-export const x = (lon: number) => ((lon - LON0) / (LON1 - LON0)) * W;
-/** Vertical map position of a latitude, in SVG units (north is up). */
-export const y = (lat: number) => H - ((lat - LAT0) / (LAT1 - LAT0)) * H;
+const MAP_WIDTH = 620,
+  MAP_HEIGHT = 680,
+  LON0 = 67,
+  LON1 = 98.5,
+  LAT0 = 6,
+  LAT1 = 38;
+export const xFor = (lon: number) => ((lon - LON0) / (LON1 - LON0)) * MAP_WIDTH;
+export const yFor = (lat: number) => MAP_HEIGHT - ((lat - LAT0) / (LAT1 - LAT0)) * MAP_HEIGHT;
 
 /** Cropped to the country, with room for the islands and the north-east. */
 export const VIEW = { x: -70, y: 40, w: 670, h: 640 };
 
-/** Where the twelve named cities' labels sit, relative to their dots. Hand-placed so none overlap (checked in a real browser). */
+/**
+ * Where the twelve named cities' labels sit, relative to their dots. Hand-placed so none overlap
+ * (checked in a real browser).
+ */
 export const LABEL: Record<string, { dx: number; dy: number; anchor: "start" | "end" }> = {
   delhi: { dx: -20, dy: -4, anchor: "end" },
   jaipur: { dx: -18, dy: 8, anchor: "end" },
@@ -79,15 +81,11 @@ export const LABEL: Record<string, { dx: number; dy: number; anchor: "start" | "
   patna: { dx: 18, dy: -4, anchor: "start" },
   kolkata: { dx: -20, dy: 4, anchor: "end" },
   ahmedabad: { dx: -18, dy: 0, anchor: "end" },
-  bhopal: { dx: 18, dy: 2, anchor: "start" },
+  bhopal: { dx: -18, dy: 2, anchor: "end" },
   mumbai: { dx: -18, dy: -6, anchor: "end" },
   pune: { dx: 18, dy: 36, anchor: "start" },
   hyderabad: { dx: 18, dy: -24, anchor: "start" },
   bengaluru: { dx: -18, dy: 10, anchor: "end" },
   chennai: { dx: 18, dy: 4, anchor: "start" },
 };
-
-/** The outline as an SVG polygon points string. */
-export const OUTLINE_POINTS = OUTLINE.map(([lon, lat]) => `${x(lon).toFixed(1)},${y(lat).toFixed(1)}`).join(
-  " ",
-);
+export const NAMED = new Set(CITIES.filter((c) => c.label).map((c) => c.id));

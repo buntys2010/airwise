@@ -3,8 +3,9 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import axe from "axe-core";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import * as image from "@/lib/image";
+import { prepareImage } from "@/lib/image";
 
+import { must } from "../test-support/must";
 import Page from "./page";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/" }));
@@ -13,7 +14,7 @@ vi.mock("@/lib/image", async (orig) => ({
   prepareImage: vi.fn(),
 }));
 
-const prepare = vi.mocked(image.prepareImage);
+const prepare = vi.mocked(prepareImage);
 const box = { x: 0.1, y: 0.2, w: 0.3, h: 0.3 };
 const hot = (kind: string, label: string, actionId: string) => ({
   id: kind,
@@ -28,12 +29,13 @@ const STOVE = hot("gas_stove", "Gas stove", "induction");
 const PURIFIER = hot("purifier_seen", "Air purifier", "purifier");
 
 function stubVision(reply: unknown, status = 200) {
-  const f = vi.fn().mockImplementation(async (url: string) => {
-    if (String(url).startsWith("/api/vision")) return { ok: status === 200, status, json: async () => reply };
-    throw new Error("offline"); // air feed falls back to the labelled estimate
+  const fetchMock = vi.fn().mockImplementation((url: string) => {
+    if (String(url).startsWith("/api/vision"))
+      return Promise.resolve({ ok: status === 200, status, json: () => Promise.resolve(reply) });
+    return Promise.reject(new Error("offline")); // air feed falls back to the labelled estimate
   });
-  vi.stubGlobal("fetch", f);
-  return f;
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
 }
 const pick = (type = "image/jpeg") => {
   const input = screen.getByLabelText("Choose a photo of your room") as HTMLInputElement;
@@ -46,21 +48,24 @@ const answer = (q: RegExp, yes: boolean) =>
   fireEvent.click(within(question(q)).getByLabelText(yes ? "Yes" : "No"));
 
 beforeAll(() => {
-  window.matchMedia = (q: string) => ({
+  window.matchMedia = ((q: string) => ({
     matches: true,
     media: q,
-    addEventListener() {},
-    removeEventListener() {},
-    addListener() {},
-    removeListener() {},
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+    addListener: () => undefined,
+    removeListener: () => undefined,
     onchange: null,
     dispatchEvent: () => false,
-  });
+  })) as typeof window.matchMedia;
   URL.revokeObjectURL = vi.fn();
 });
 beforeEach(() => {
   localStorage.clear();
-  prepare.mockResolvedValue({ dataUrl: "data:image/jpeg;base64,QUJD", objectUrl: "blob:room-photo" });
+  prepare.mockResolvedValue({
+    dataUrl: "data:image/jpeg;base64,QUJD",
+    objectUrl: "blob:room-photo",
+  });
   stubVision({ status: "none" });
 });
 afterEach(() => {
@@ -107,10 +112,10 @@ describe("photo of your room: only visible evidence becomes a hotspot", () => {
     pick();
     await screen.findByText(/^Found 1 in your photo\./);
     expect(rows()).toHaveLength(1);
-    expect(within(fixList()!).queryByText("No air purifier")).toBeNull();
+    expect(within(must(fixList())).queryByText("No air purifier")).toBeNull();
     answer(/air purifier in this room/, false);
     expect(rows()).toHaveLength(2);
-    expect(within(fixList()!).getByText("No air purifier")).toBeTruthy();
+    expect(within(must(fixList())).getByText("No air purifier")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^Fix 2:/ })).toBeNull(); // answered, not seen: listed, not drawn
   });
 
@@ -126,7 +131,11 @@ describe("photo of your room: only visible evidence becomes a hotspot", () => {
     expect(fixList()).toBeNull();
     expect(screen.getByText(/Nothing from our list was visible yet/)).toBeTruthy();
     expect(screen.queryByText("Gas stove")).toBeNull();
-    for (const q of [/gap around a window or door/, /cook on gas or wood/, /air purifier in this room/])
+    for (const q of [
+      /gap around a window or door/,
+      /cook on gas or wood/,
+      /air purifier in this room/,
+    ])
       expect(within(question(q)).getByText("Not visible in the photo")).toBeTruthy();
   });
 
@@ -135,12 +144,12 @@ describe("photo of your room: only visible evidence becomes a hotspot", () => {
     render(<Page />);
     pick();
     await screen.findByText(/^Found 1 in your photo\./);
-    expect(within(fixList()!).getByText("Gas stove")).toBeTruthy();
+    expect(within(must(fixList())).getByText("Gas stove")).toBeTruthy();
     answer(/gap around a window or door/, true);
     expect(rows()).toHaveLength(2);
     answer(/cook on gas or wood/, false); // the user knows their kitchen
     expect(rows()).toHaveLength(1);
-    expect(within(fixList()!).queryByText("Gas stove")).toBeNull();
+    expect(within(must(fixList())).queryByText("Gas stove")).toBeNull();
   });
 
   it("a visible purifier is shown as a keep-it-on fix", async () => {
@@ -148,18 +157,22 @@ describe("photo of your room: only visible evidence becomes a hotspot", () => {
     render(<Page />);
     pick();
     await screen.findByText(/^Found 1 in your photo\./);
-    expect(within(fixList()!).getByText("Air purifier")).toBeTruthy();
-    expect(within(question(/air purifier in this room/)).getByText("Seen in your photo")).toBeTruthy();
+    expect(within(must(fixList())).getByText("Air purifier")).toBeTruthy();
+    expect(
+      within(question(/air purifier in this room/)).getByText("Seen in your photo"),
+    ).toBeTruthy();
   });
 
   it("sends only the downscaled photo to the server", async () => {
     stubVision({ status: "none" });
-    const f = vi.mocked(fetch);
+    const fetchMock = vi.mocked(fetch);
     render(<Page />);
     pick();
     await screen.findByText(/Nothing from our list was visible/);
-    const call = f.mock.calls.find((c) => String(c[0]).startsWith("/api/vision"))!;
-    expect(JSON.parse(call[1]!.body as string)).toEqual({ image: "data:image/jpeg;base64,QUJD" });
+    const call = must(fetchMock.mock.calls.find((c) => String(c[0]).startsWith("/api/vision")));
+    expect(JSON.parse(must(call[1]).body as string)).toEqual({
+      image: "data:image/jpeg;base64,QUJD",
+    });
   });
 
   it("the photo's markers work like the sample's: tapping one adds the fix", async () => {
@@ -168,7 +181,9 @@ describe("photo of your room: only visible evidence becomes a hotspot", () => {
     pick();
     await screen.findByText(/^Found 1 in your photo\./);
     fireEvent.click(screen.getByRole("button", { name: /^Fix 1:/ }));
-    expect(screen.getByRole("button", { name: /^Fix 1:/ }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: /^Fix 1:/ }).getAttribute("aria-pressed")).toBe(
+      "true",
+    );
   });
 
   it("a new photo starts a fresh set of answers", async () => {
@@ -188,29 +203,37 @@ describe("photo reader problems always lead to the questions", () => {
     stubVision({ status: "not_room" });
     render(<Page />);
     pick();
-    expect(await screen.findByText("That does not look like a room. Try another photo.")).toBeTruthy();
+    expect(
+      await screen.findByText("That does not look like a room. Try another photo."),
+    ).toBeTruthy();
     expect(screen.getByText("Sample room")).toBeTruthy();
-    expect(image.prepareImage).toHaveBeenCalledTimes(1);
+    expect(prepareImage).toHaveBeenCalledTimes(1);
   });
 
   it("names the reason when the photo reader is unavailable, then asks the questions", async () => {
-    stubVision({ status: "unavailable", reason: "quota", reasonText: "Gemini's rate limit was reached" });
+    stubVision({
+      status: "unavailable",
+      reason: "quota",
+      reasonText: "Gemini's rate limit was reached",
+    });
     render(<Page />);
     pick();
     expect(
-      await screen.findByText("Gemini's rate limit was reached. Answer the questions below instead."),
+      await screen.findByText(
+        "Gemini's rate limit was reached. Answer the questions below instead.",
+      ),
     ).toBeTruthy();
     answer(/cook on gas or wood/, true);
-    expect(within(fixList()!).getByText("Gas stove")).toBeTruthy();
+    expect(within(must(fixList())).getByText("Gas stove")).toBeTruthy();
   });
 
   it("explains a photo the browser cannot decode (for example HEIC) without calling the server", async () => {
     prepare.mockRejectedValue(new Error("decode"));
-    const f = stubVision({ status: "ok", hotspots: [] });
+    const fetchMock = stubVision({ status: "ok", hotspots: [] });
     render(<Page />);
     pick();
     expect(await screen.findByText(/This photo format cannot be read here/)).toBeTruthy();
-    expect(f.mock.calls.some((c) => String(c[0]).startsWith("/api/vision"))).toBe(false);
+    expect(fetchMock.mock.calls.some((c) => String(c[0]).startsWith("/api/vision"))).toBe(false);
     expect(screen.getByText("Sample room")).toBeTruthy();
   });
 
@@ -264,7 +287,9 @@ describe("rupee-ranked value list", () => {
   it("shows the catalog best value first with indicative prices and safe external links", () => {
     render(<Page />);
     fireEvent.click(screen.getByRole("button", { name: /Day plan/ }));
-    const list = screen.getByRole("heading", { name: "What to buy first, by value" }).closest("section")!;
+    const list = must(
+      screen.getByRole("heading", { name: "What to buy first, by value" }).closest("section"),
+    );
     const items = list.querySelectorAll("ol > li");
     expect(items.length).toBeGreaterThanOrEqual(3);
     expect(within(list).getAllByText(/\(indicative\)/).length).toBe(items.length);

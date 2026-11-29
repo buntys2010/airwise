@@ -1,8 +1,13 @@
 .next
-.vercel
 node_modules
-mcp
+coverage
+test-results
+playwright-report
 package-lock.json
-tsconfig.tsbuildinfo
+mcp/package-lock.json
+mcp/dist
+mcp/node_modules
+*.md
+docs/openapi.yaml
+next-env.d.ts
 *.css
-**/*.md

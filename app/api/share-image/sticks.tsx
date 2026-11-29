@@ -1,34 +1,30 @@
+/** Cigarette sticks for the share card, drawn with flex boxes and inline styles only. */
 import { sticksFor } from "@/lib/cigsHourly";
+import { CARD } from "@/lib/palette";
 
-import { COLOR } from "./theme";
-
-const STICK_HEIGHT = 26;
-/** Share of a stick that is the filter. */
-const FILTER_SHARE = 0.16;
-
-/** One cigarette, drawn with plain boxes (the image renderer has no SVG filters or grid). Widths are shares of a whole stick. */
-function Stick({ total, burned, w }: { total: number; burned: number; w: number }) {
+/** One cigarette. Widths are shares of a whole stick. */
+function Stick({ total, burned, w }: Readonly<{ total: number; burned: number; w: number }>) {
   const left = Math.max(0, total - burned);
-  const paperWidth = w * (1 - FILTER_SHARE);
+  const labelWidth = w * 0.84;
   return (
     <div
-      style={{ display: "flex", alignItems: "center", height: STICK_HEIGHT, marginBottom: 10, flexShrink: 0 }}
+      style={{ display: "flex", alignItems: "center", height: 26, marginBottom: 10, flexShrink: 0 }}
     >
       <div
         style={{
           display: "flex",
-          width: w * FILTER_SHARE,
-          height: STICK_HEIGHT,
-          background: COLOR.filter,
+          width: w * 0.16,
+          height: 26,
+          background: CARD.ember,
           borderRadius: "13px 3px 3px 13px",
         }}
       />
       <div
         style={{
           display: "flex",
-          width: paperWidth,
-          height: STICK_HEIGHT,
-          border: `2px dashed ${COLOR.dash}`,
+          width: labelWidth,
+          height: 26,
+          border: "2px dashed rgba(180,200,209,0.35)",
           borderLeft: "0",
           borderRadius: "3px 13px 13px 3px",
         }}
@@ -36,18 +32,18 @@ function Stick({ total, burned, w }: { total: number; burned: number; w: number 
         <div
           style={{
             display: "flex",
-            width: Math.round(paperWidth * left),
+            width: Math.round(labelWidth * left),
             height: 22,
-            background: COLOR.paper,
+            background: CARD.paper,
           }}
         />
         {burned > 0.01 && (
           <div
             style={{
               display: "flex",
-              width: Math.round(paperWidth * burned),
+              width: Math.round(labelWidth * burned),
               height: 22,
-              background: COLOR.ash,
+              background: CARD.ash,
               borderRadius: "3px 11px 11px 3px",
             }}
           />
@@ -57,12 +53,11 @@ function Stick({ total, burned, w }: { total: number; burned: number; w: number 
   );
 }
 
-/** A day's cigarettes as a stack of sticks, the burned part showing how much of the day has passed. */
-export function Sticks({ value, sofar, w }: { value: number; sofar: number; w: number }) {
+export function Rows({ value, sofar, w }: Readonly<{ value: number; sofar: number; w: number }>) {
   return (
     <div style={{ display: "flex", flexDirection: "column", flexShrink: 0 }}>
-      {sticksFor(value, sofar).map((s, i) => (
-        <Stick key={i} total={s.total} burned={s.burned} w={w} />
+      {sticksFor(value, sofar).map((s) => (
+        <Stick key={s.id} total={s.total} burned={s.burned} w={w} />
       ))}
     </div>
   );

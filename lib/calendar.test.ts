@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import { buildReminderIcs, foldLine, icsEscape } from "./calendar";
 
 const now = new Date("2026-11-22T12:00:00Z");
-const url = "https://airwise.example/?city=lucknow&home=leaky&commute=bike&km=8&cooking=lpg&vulnerable=1";
+const url =
+  "https://airwise.example/?city=lucknow&home=leaky&commute=bike&km=8&cooking=lpg&vulnerable=1";
 const unfold = (s: string) => s.replace(/\r\n /g, "");
 const lines = (s: string) => unfold(s).split("\r\n").filter(Boolean);
 
@@ -15,10 +16,11 @@ describe("icsEscape", () => {
 
 describe("foldLine", () => {
   it("never leaves a physical line over 75 octets, even with multi-byte Hindi text", () => {
-    const text = "SUMMARY:" + "आज हवा कैसी है? ".repeat(20);
+    const text = `SUMMARY:${"आज हवा कैसी है? ".repeat(20)}`;
     const folded = foldLine(text);
     const enc = new TextEncoder();
-    for (const physical of folded.split("\r\n")) expect(enc.encode(physical).length).toBeLessThanOrEqual(75);
+    for (const physical of folded.split("\r\n"))
+      expect(enc.encode(physical).length).toBeLessThanOrEqual(75);
     expect(unfold(folded)).toBe(text);
   });
   it("leaves short lines alone", () => expect(foldLine("BEGIN:VCALENDAR")).toBe("BEGIN:VCALENDAR"));
@@ -46,14 +48,16 @@ describe("buildReminderIcs", () => {
   it("links back to the app with choices only", () => {
     expect(all).toContain(`URL:${url}`);
     expect(all.find((l) => l.startsWith("DESCRIPTION:"))).toContain("airwise.example");
-    expect(ics).not.toMatch(/cigarette|µg|exposure/i);
+    expect(ics).not.toMatch(/cigarette|µg|exposure/iu);
   });
   it("has a display alarm at the start time", () => {
     expect(all).toContain("BEGIN:VALARM");
     expect(all).toContain("TRIGGER:PT0M");
   });
   it("gives each file a unique-looking id and a UTC timestamp", () => {
-    expect(all.find((l) => l.startsWith("UID:"))).toMatch(/^UID:airwise-morning-\d{8}T\d{6}Z@airwise$/);
+    expect(all.find((l) => l.startsWith("UID:"))).toMatch(
+      /^UID:airwise-morning-\d{8}T\d{6}Z@airwise$/,
+    );
     expect(all).toContain("DTSTAMP:20261122T120000Z");
   });
   it("cannot be broken by a hostile URL or title", () => {
@@ -67,6 +71,8 @@ describe("buildReminderIcs", () => {
     expect(lines(evil).some((l) => l.startsWith("BEGIN:EVIL"))).toBe(false);
   });
   it("accepts another time of day", () => {
-    expect(lines(buildReminderIcs({ url, now, hour: 6, minute: 30 }))).toContain("DTSTART:20261123T063000");
+    expect(lines(buildReminderIcs({ url, now, hour: 6, minute: 30 }))).toContain(
+      "DTSTART:20261123T063000",
+    );
   });
 });

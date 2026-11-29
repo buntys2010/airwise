@@ -1,5 +1,4 @@
 import path from "node:path";
-
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
@@ -11,11 +10,11 @@ export default defineConfig({
     testTimeout: 30_000,
     coverage: {
       provider: "v8",
-      include: ["lib/**", "components/**", "app/**"],
-      exclude: ["**/*.test.{ts,tsx}", "app/test-city.ts"],
-      reporter: ["text-summary", "json-summary"],
-      // Floors set just under today's numbers so coverage can rise but not quietly fall.
-      thresholds: { lines: 85, statements: 85, functions: 83, branches: 78 },
+      include: ["lib/**/*.ts", "components/**/*.{ts,tsx}", "app/**/*.{ts,tsx}"],
+      exclude: ["**/*.test.{ts,tsx}"],
+      reporter: ["text-summary", "lcov"],
+      // A floor, not a target: CI fails if coverage ever drops below what the suite delivers today.
+      thresholds: { lines: 94, functions: 94, statements: 94, branches: 87 },
     },
   },
 });

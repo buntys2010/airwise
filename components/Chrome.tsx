@@ -1,13 +1,15 @@
+/** The top bar: navigation, the language switch and the live-air badge. */
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 
 import type { Key } from "@/lib/i18n";
+import { BRAND } from "@/lib/palette";
 
 import { useLang } from "./LangProvider";
 
-/** The air itself as a background: haze, sun and drifting shapes. Decorative. */
+/** The decorative sky and sun behind the page. Its thickness follows the --haze custom property. */
 export function Sky() {
   return (
     <div className="sky" aria-hidden="true">
@@ -20,15 +22,14 @@ export function Sky() {
   );
 }
 
-/** The AirWise mark and name, linking home. */
-export function Brand() {
+function Brand() {
   return (
     <Link href="/" className="brand" aria-label="AirWise">
       <svg viewBox="0 0 32 32" aria-hidden="true">
-        <circle cx="16" cy="16" r="14" fill="#12222a" />
+        <circle cx="16" cy="16" r="14" fill={BRAND.ink} />
         <path
           d="M7 14c3-3 5 3 9 0s5-3 9 0M7 20c3-3 5 3 9 0s5-3 9 0"
-          stroke="#45d1b7"
+          stroke={BRAND.mark}
           strokeWidth="2.4"
           fill="none"
           strokeLinecap="round"
@@ -39,6 +40,7 @@ export function Brand() {
   );
 }
 
+/** The pages in the top bar, in order. The label is a translation key. */
 export const NAV: { href: string; key: Key }[] = [
   { href: "/", key: "nav.plan" },
   { href: "/community", key: "nav.community" },
@@ -47,14 +49,14 @@ export const NAV: { href: string; key: Key }[] = [
 ];
 
 /** English and Hindi. The Hindi button carries lang="hi" so a screen reader pronounces it correctly. */
-export function LangToggle() {
+function LangToggle() {
   const { lang, setLang, t } = useLang();
   return (
     <div className="langtoggle" role="group" aria-label={`${t("lang.label")} / Language`}>
       <button
         type="button"
         aria-pressed={lang === "en"}
-        aria-label={`${t("lang.en")} English`}
+        aria-label="EN English"
         lang="en"
         onClick={() => setLang("en")}
       >
@@ -77,7 +79,7 @@ export function LangToggle() {
  * One nav landmark. On a phone it becomes a bottom bar (thumb reach); on desktop it sits in the header.
  * The current page is announced with aria-current.
  */
-export function Header({ children }: { children?: ReactNode }) {
+export function Header({ children }: Readonly<{ children?: ReactNode }>) {
   const path = usePathname();
   const { t } = useLang();
   return (

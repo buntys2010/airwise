@@ -1,9 +1,9 @@
-/** Curated product catalog, ranked by the engine's exposure cut per rupee. Static data, no scraping. */
+/** The product catalog: curated and static (no scraping), ranked by the engine's exposure cut per rupee. */
+import { NO_PLAN, type Plan, type Profile, simulate } from "../engine/model";
 
-import { NO_PLAN, type Plan, type Profile, simulate } from "../engine";
+type ProductKind = "purifier-hepa" | "purifier-boxfan" | "mask-n95" | "weather-strip" | "induction";
 
-export type ProductKind = "purifier-hepa" | "purifier-boxfan" | "mask-n95" | "weather-strip" | "induction";
-
+/** A product that makes one plan change, with an indicative price. */
 export interface Product {
   id: ProductKind;
   name: string;
@@ -15,6 +15,7 @@ export interface Product {
   patch: Partial<Plan>;
 }
 
+/** The products offered, with indicative prices. Links open a search; nothing is scraped. */
 export const CATALOG: Product[] = [
   {
     id: "purifier-hepa",
@@ -53,6 +54,7 @@ export const CATALOG: Product[] = [
   },
 ];
 
+/** A product with its engine-computed saving and cost-effectiveness. */
 export interface RankedProduct extends Product {
   /** Cut in your average exposure, µg/m³, from the engine. */
   cutPm: number;
@@ -62,10 +64,12 @@ export interface RankedProduct extends Product {
   link: string;
 }
 
-/** A retailer search link for a product. It only opens a search; nothing is scraped. */
-export const retailerLink = (q: string) => `https://www.amazon.in/s?k=${encodeURIComponent(q)}`;
+const retailerLink = (q: string) => `https://www.amazon.in/s?k=${encodeURIComponent(q)}`;
 
-/** Ranks the catalog by engine cut per rupee for this household, best value first. Items that change nothing are dropped. */
+/**
+ * Ranks the catalog by engine cut per rupee for this household, best value first. Items that change
+ * nothing are dropped.
+ */
 export function rankProducts(hourly: number[], profile: Profile): RankedProduct[] {
   const base = simulate(hourly, profile, NO_PLAN).meanPm;
   return CATALOG.map((p) => {
@@ -83,8 +87,7 @@ export function rankProducts(hourly: number[], profile: Profile): RankedProduct[
     .sort((a, b) => b.perThousand - a.perThousand);
 }
 
-/** An amount in rupees with Indian digit grouping. */
-export const formatRupees = (n: number) => `₹${n.toLocaleString("en-IN")}`;
-/** A product's indicative price range as text. */
+const formatRupees = (n: number) => `₹${n.toLocaleString("en-IN")}`;
+/** A product's indicative price as text, for example '₹8,000 to ₹15,000'. */
 export const priceRange = (p: Pick<Product, "price">) =>
   `${formatRupees(p.price[0])} to ${formatRupees(p.price[1])}`;

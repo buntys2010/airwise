@@ -5,47 +5,24 @@ Measured, not estimated. Every figure below is from `npm run check` (and `npm ru
 ```
 AirWise proof card
   Type-check     pass
-  Tests          477 passed, 0 failed, in 42 files
-  Accessibility  11 automated axe scans of the pages, 0 with violations
+  Tests          520 passed, 0 failed, in 52 files
+  Accessibility  10 automated axe scans of the pages, 0 with violations
   Eval set       52/52 cases (100%)
-  First-load JS  home 146 kB, largest page / 146 kB (budget 150 kB), shared 103 kB
+  First-load JS  home 182 kB, largest page / 182 kB (budget 200 kB), shared 156 kB (gzip)
   Audit          0 vulnerabilities in runtime dependencies
 ```
-Plus `npm run e2e`: 49 browser tests passed (3 skipped by design) in desktop and 390 px phone profiles.
+Plus `npm run e2e`: 39 browser tests passed (3 skipped by design) in desktop and 390 px phone profiles.
 
 ## Code quality
-- Strict TypeScript, checked by `npm run lint`; the compiler is part of the proof card.
-- One source of numbers: [`lib/engine/`](../lib/engine/index.ts) is pure and deterministic; the UI, chat context, MCP server and tests all call it. Nothing else computes exposure.
-- Small modules with one job: [`lib/guard.ts`](../lib/guard.ts), [`lib/gemini.ts`](../lib/gemini.ts), [`lib/data.ts`](../lib/data.ts), [`lib/cities/`](../lib/cities/index.ts), [`lib/room/`](../lib/room/index.ts).
+- Strict TypeScript, plus `noUncheckedIndexedAccess`, `noImplicitReturns`, `noFallthroughCasesInSwitch` and `noImplicitOverride`. Every array read is checked, so a missing hour or city cannot crash a render.
+- ESLint with type-aware rules (`no-floating-promises`, `no-misused-promises`, unsafe-`any` rules), the SonarJS rule set, React hooks, Next.js and jsx-a11y. CI enforces cyclomatic complexity 15, cognitive complexity 15, nesting depth 4, 5 parameters, 150 lines per function and 500 lines per file.
+- Prettier formats everything (`npm run format`); CI fails on unformatted code. ESLint also enforces import order (`simple-import-sort`) and a 110-column limit for code and comments.
+- `npm run dead` (knip) fails on unused files, exports and dependencies. `npm run dupes` (jscpd) fails above 1% duplicated lines; today it is 0%. `npm run circular` (madge) runs in CI and finds no circular imports.
+- SonarQube Community scan of this repo (config in `sonar-project.properties`): 0 bugs, 0 vulnerabilities, 0 code smells, 0 security hotspots, 0% duplication, A on reliability, security and maintainability.
+- Coverage floor in `vitest.config.mts` (`npm run coverage`): CI fails if line, branch, function or statement coverage drops below it.
+- One source of numbers: [`lib/engine/`](../lib/engine) is pure and deterministic; the UI, chat context, MCP server and tests all call it. Nothing else computes exposure.
+- Small modules with one job: [`lib/guard.ts`](../lib/guard.ts), [`lib/gemini.ts`](../lib/gemini.ts), [`lib/air/`](../lib/data.ts), [`lib/cities.ts`](../lib/cities.ts), [`lib/room.ts`](../lib/room.ts).
 - Model assumptions are written down with ranges in [`methodology.md`](methodology.md).
-- Decisions and their costs are recorded in [`DECISIONS.md`](DECISIONS.md); how to contribute is in [`CONTRIBUTING.md`](../CONTRIBUTING.md).
-
-### Limits that fail the build
-ESLint ([`eslint.config.mjs`](../eslint.config.mjs)) treats these as errors, so they cannot erode quietly:
-
-| Rule | Limit |
-| --- | --- |
-| File length (non-test) | 300 lines |
-| Function length | 60 lines |
-| Cyclomatic complexity | 15 |
-| Nesting depth | 4 |
-| Parameters | 5 |
-| `console`, `==`, parameter reassignment | not allowed |
-| `any`, non-null `!` (outside tests) | not allowed |
-| Import and export order, accessibility rules | enforced |
-
-Measured on this commit: 102 source files (excluding tests), the largest 291 lines (an i18n dictionary); every function within the limits above; 2 lint suppressions, both accessibility rules with a written reason; every one of the 195 exported functions and components has a doc comment, and every module opens with a one-line purpose.
-
-### Layout
-```
-lib/engine/   pure impact model: constants, simulate, cigarettes, actions, plan
-lib/room/     findings, vision validation, product catalog
-lib/cities/   types, data, search
-lib/i18n/     English and Hindi dictionaries, lookup
-components/   chat/ map/ plan/ room/ cigs/ share/ home/ (feature folders; state in hooks beside them)
-app/          pages and API routes; each route is a thin handler over lib/
-```
-A pre-commit hook (`npm run hooks`) runs lint, the format check and the tests before each commit; CI runs the same gates plus coverage, evals, the build with its bundle budget, browser tests and the dependency audit.
 
 ## Security
 - Trust boundary, threats and mitigations: [`SECURITY.md`](../SECURITY.md).
@@ -54,14 +31,14 @@ A pre-commit hook (`npm run hooks`) runs lint, the format check and the tests be
 - `npm audit` on runtime dependencies: 0 vulnerabilities.
 
 ## Efficiency
-- First-load JS 142 kB for the heaviest page against a 150 kB budget, enforced by [`scripts/budget.mjs`](../scripts/budget.mjs) in CI.
+- First-load JS (gzip) 182 kB for the heaviest page against a 200 kB budget (Next 16 with Turbopack; the earlier 142 kB figure was Next 15), enforced by [`scripts/budget.mjs`](../scripts/budget.mjs) in CI.
 - The city table loads only on `/map`; the home page fetches only the chosen city; the map uses 3 batched air requests, cached on the server for 10 minutes.
 - Verified model answers are cached for 10 minutes, and Gemini calls have per-call and overall time budgets.
 
 ## Testing
-- 477 unit and component tests (Vitest, Testing Library) covering the engine, guard, data loading with partial failure, routes, pages, i18n parity (English and Hindi), city list integrity, the city picker, and the MCP tools.
+- 520 unit and component tests (Vitest, Testing Library) covering the engine, guard, data loading with partial failure, routes, pages, i18n parity (English and Hindi), city list integrity, the city picker, and the MCP tools.
 - 52 eval cases for grounding, injection, Hindi and photo findings ([`evals/`](../evals)).
-- Browser tests ([`e2e/`](../e2e)) for the core journey, layout at 360 and 390 px, focus never hidden behind the bottom bar, and the cigarette animation.
+- Browser tests ([`e2e/`](../e2e)) for the core journey, layout at 360 and 390 px, focus never hidden behind the bottom bar.
 - `npm run smoke` checks a running deployment.
 
 ## Accessibility

@@ -1,5 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 
+import { must } from "../test-support/must";
+
 /**
  * The core journey in a real browser, with the network stubbed so it is deterministic and works offline:
  * open the sample room, fix things, ask, switch language, visit the other pages.
@@ -22,7 +24,9 @@ async function stub(page: Page, opts: { airDown?: boolean } = {}) {
     opts.airDown ? r.abort() : r.fulfill({ json: { hourly: { pm2_5: day(70) } } }),
   );
   await page.route("**/api.open-meteo.com/**", (r) =>
-    opts.airDown ? r.abort() : r.fulfill({ json: { current: { temperature_2m: 14, wind_speed_10m: 5 } } }),
+    opts.airDown
+      ? r.abort()
+      : r.fulfill({ json: { current: { temperature_2m: 14, wind_speed_10m: 5 } } }),
   );
   await page.route("**/api/chat", (r) =>
     r.fulfill({
@@ -52,7 +56,8 @@ function trackErrors(page: Page): string[] {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => {
-    if (m.type() === "error" && !/Failed to load resource|net::ERR/.test(m.text())) errors.push(m.text());
+    if (m.type() === "error" && !/Failed to load resource|net::ERR/.test(m.text()))
+      errors.push(m.text());
   });
   return errors;
 }
@@ -69,7 +74,9 @@ test.describe("core journey", () => {
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Today's air is");
     await expect(page.getByText("Sample room")).toBeVisible();
-    await expect(page.getByRole("status").filter({ hasText: /Live air data, updated/ })).toBeVisible();
+    await expect(
+      page.getByRole("status").filter({ hasText: /Live air data, updated/ }),
+    ).toBeVisible();
 
     const before = await haze(page);
     const dial = page.getByRole("group", { name: /daily exposure/i });
@@ -78,7 +85,10 @@ test.describe("core journey", () => {
 
     await page.getByRole("button", { name: /^Fix 1:/ }).click();
     await page.getByRole("button", { name: /^Fix 3:/ }).click();
-    await expect(page.getByRole("button", { name: /^Fix 1:/ })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("button", { name: /^Fix 1:/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     await expect(page.getByRole("button", { name: "Done" })).toHaveCount(2);
     expect(await after.getAttribute("aria-label")).not.toBe(startLabel);
     expect(parseFloat((await after.getAttribute("aria-label")) ?? "9")).toBeLessThan(
@@ -117,7 +127,10 @@ test.describe("core journey", () => {
     await page.goto("/");
     await expect(page.getByText(/Offline estimate/)).toBeVisible();
     await page.getByRole("button", { name: /^Fix 1:/ }).click();
-    await expect(page.getByRole("button", { name: /^Fix 1:/ })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("button", { name: /^Fix 1:/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
   });
 
   test("every main navigation link opens a real page", async ({ page }) => {
@@ -139,7 +152,9 @@ test.describe("core journey", () => {
     expect(errors).toEqual([]);
   });
 
-  test("the map shows a labelled estimate for the one city that failed, and a table", async ({ page }) => {
+  test("the map shows a labelled estimate for the one city that failed, and a table", async ({
+    page,
+  }) => {
     await stub(page);
     await page.goto("/map");
     await expect(page.getByRole("img", { name: /Schematic map of India/ })).toBeVisible();
@@ -153,7 +168,9 @@ test.describe("core journey", () => {
     await page.goto("/community");
     await expect(page.locator("#community-plan")).toContainText("Every household can");
     await page.getByLabel("Building, school or workplace name (optional)").fill("Gomti Heights");
-    await expect(page.getByRole("heading", { level: 2, name: "Smog plan for Gomti Heights" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Smog plan for Gomti Heights" }),
+    ).toBeVisible();
     await page.emulateMedia({ media: "print" });
     await expect(page.locator("#community-plan")).toBeVisible();
     await expect(page.getByRole("button", { name: "Print this notice" })).toBeHidden();
@@ -162,9 +179,9 @@ test.describe("core journey", () => {
   test("the app can be installed: the manifest and icons are served", async ({ request }) => {
     const manifest = await request.get("/manifest.webmanifest");
     expect(manifest.ok()).toBe(true);
-    const m = await manifest.json();
-    expect(m.display).toBe("standalone");
-    for (const icon of m.icons) {
+    const manifestJson = await manifest.json();
+    expect(manifestJson.display).toBe("standalone");
+    for (const icon of manifestJson.icons) {
       const res = await request.get(icon.src);
       expect(res.ok(), icon.src).toBe(true);
       expect(res.headers()["content-type"]).toMatch(/image\/png/);
@@ -186,19 +203,23 @@ test.describe("phone, 390 x 844", () => {
     const obscured: string[] = [];
     for (let i = 0; i < 90; i++) {
       await page.keyboard.press("Tab");
-      // Wait for any smooth scrolling to finish: what matters is where the control ends up, not where it is mid-scroll.
+      // Wait for any smooth scrolling to finish: what matters is where the control ends up, not
+      // where it is mid-scroll.
       await page.evaluate(
         () =>
           new Promise<void>((done) => {
             let last = -1,
               same = 0;
             const tick = () => {
-              const y = window.scrollY;
-              if (y === last) {
-                if (++same >= 4) return done();
+              const currentY = window.scrollY;
+              if (currentY === last) {
+                if (++same >= 4) {
+                  done();
+                  return;
+                }
               } else {
                 same = 0;
-                last = y;
+                last = currentY;
               }
               requestAnimationFrame(tick);
             };
@@ -209,11 +230,15 @@ test.describe("phone, 390 x 844", () => {
         const el = document.activeElement as HTMLElement | null;
         const navEl = document.querySelector("nav.dock") as HTMLElement | null;
         if (!el || !navEl || el === document.body) return null;
-        const r = el.getBoundingClientRect(),
-          n = navEl.getBoundingClientRect();
+        const rect = el.getBoundingClientRect(),
+          navRect = navEl.getBoundingClientRect();
         const inside = navEl.contains(el);
         const hidden =
-          !inside && r.bottom > n.top && r.top < n.bottom && r.right > n.left && r.left < n.right;
+          !inside &&
+          rect.bottom > navRect.top &&
+          rect.top < navRect.bottom &&
+          rect.right > navRect.left &&
+          rect.left < navRect.right;
         const id = `${el.tagName}:${(el.getAttribute("aria-label") || el.textContent || "").trim().slice(0, 28)}`;
         return { id, hidden };
       });
@@ -228,7 +253,9 @@ test.describe("phone, 390 x 844", () => {
   test("the end of the page can be read above the bar", async ({ page }) => {
     await stub(page);
     await page.goto("/");
-    await page.evaluate(() => window.scrollTo({ top: document.body.scrollHeight, behavior: "instant" }));
+    await page.evaluate(() =>
+      window.scrollTo({ top: document.body.scrollHeight, behavior: "instant" }),
+    );
     const footer = page.locator("footer").last();
     const fb = await footer.boundingBox();
     const nb = await page.getByRole("navigation", { name: "Sections" }).boundingBox();
@@ -244,13 +271,16 @@ test.describe("phone, 390 x 844", () => {
     const input = page.getByLabel("Ask AirWise a question");
     await input.scrollIntoViewIfNeeded();
     const ib = await input.boundingBox();
-    expect(ib!.width).toBeGreaterThan(280);
+    expect(must(ib).width).toBeGreaterThan(280);
     for (const name of ["Send", "Add a photo of your room"]) {
-      const b = await page.getByRole("button", { name }).first().boundingBox();
-      expect(b!.height, name).toBeGreaterThanOrEqual(43.5);
-      expect(b!.y, name).toBeGreaterThan(ib!.y + ib!.height - 1); // the buttons are on the row below the input
+      const box = await page.getByRole("button", { name }).first().boundingBox();
+      expect(must(box).height, name).toBeGreaterThanOrEqual(43.5);
+      // the buttons are on the row below the input
+      expect(must(box).y, name).toBeGreaterThan(must(ib).y + must(ib).height - 1);
     }
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    );
     expect(overflow).toBeLessThanOrEqual(1);
   });
 });

@@ -1,13 +1,17 @@
 /**
- * Browser voice helpers (Web Speech API). Everything is feature-detected: where a browser has no speech support the
- * controls are simply not shown and typing keeps working. Speech recognition in Chrome sends audio to the browser vendor's
+ * Browser voice helpers (Web Speech API). Everything is feature-detected: where a browser has no
+ * speech support the
+ * controls are simply not shown and typing keeps working. Speech recognition in Chrome sends audio
+ * to the browser vendor's
  * service; AirWise itself never receives or stores audio, only the text the user chooses to send.
  */
 
+/** The part of the browser's recognition result this app reads. */
 export interface RecognitionResultEvent {
   results: ArrayLike<ArrayLike<{ transcript: string }>>;
 }
 
+/** The subset of SpeechRecognition used, so tests can fake it. */
 export interface RecognitionLike {
   lang: string;
   interimResults: boolean;
@@ -21,15 +25,17 @@ export interface RecognitionLike {
   onend: (() => void) | null;
 }
 
+/** A constructor for a recognition object. */
 export type RecognitionCtor = new () => RecognitionLike;
 
-/** The browser's speech-recognition class, or null where voice input is unsupported. */
+/** The browser's speech-recognition constructor (standard or webkit-prefixed), or null where unsupported. */
 export function getRecognitionCtor(
   w: { SpeechRecognition?: RecognitionCtor; webkitSpeechRecognition?: RecognitionCtor } | undefined,
 ): RecognitionCtor | null {
   return w?.SpeechRecognition ?? w?.webkitSpeechRecognition ?? null;
 }
 
+/** What went wrong with voice input, in the three ways a user can act on. */
 export type VoiceProblem = "blocked" | "nospeech" | "other";
 
 /** Maps the browser's error codes to the three things a user can act on. */
@@ -39,6 +45,7 @@ export function mapVoiceError(code: string): VoiceProblem {
   return "other";
 }
 
+/** The translation key for each voice problem. */
 export const VOICE_PROBLEM_KEY = {
   blocked: "voice.blocked",
   nospeech: "voice.nospeech",
@@ -75,7 +82,7 @@ export function speak(
   synth.speak(utterance);
 }
 
-/** Stops any speech in progress. */
+/** Stops any speech being read aloud. */
 export function stopSpeaking(
   w: SynthWindow | undefined = typeof window === "undefined" ? undefined : window,
 ): void {

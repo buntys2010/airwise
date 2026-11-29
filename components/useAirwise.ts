@@ -1,72 +1,72 @@
+/** The planner's state and derived values: profile, plan, live air, fixes and schedule. */
 "use client";
-/** The home screen's state: household, live air and everything derived from them. */
-
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import type { ChatContext, Lang } from "@/lib/chat";
-import { type AirResult, CITIES, estimateHourly, istClock, loadAir } from "@/lib/data";
+import { CITIES, FALLBACK_CITY } from "@/lib/cities";
 import {
   type ActionResult,
-  aqiFromPm,
-  bestHour,
   buildActions,
-  categoryOf,
-  cigsSoFar,
   fmtHour,
+  planSummary,
+  toggleAction,
+} from "@/lib/engine/actions";
+import { aqiFromPm, categoryOf } from "@/lib/engine/aqi";
+import {
+  bestHour,
+  cigsSoFar,
   NO_PLAN,
-  OUTDOOR_HOUR,
   outdoorCigs,
   outdoorCigsSoFar,
   type Plan,
-  planSummary,
+  pmAt,
   type Profile,
   simulate,
-  toggleAction,
-} from "@/lib/engine";
+} from "@/lib/engine/model";
 import { hazeLevel } from "@/lib/haze";
-import { SAMPLE_PROFILE_PATCH } from "@/lib/room";
+import type { Lang } from "@/lib/lang";
 import { buildSchedule } from "@/lib/schedule";
-import { decodeChoices } from "@/lib/share";
+import { decodeChoices, sanitizePlan } from "@/lib/share";
 import { clearSaved, readSaved, type StoreState, writeSaved } from "@/lib/store";
 
-const REFRESH_MS = 15 * 60 * 1000;
-const MAX_PREFILL_LENGTH = 400;
-/** The sample-room family: an older flat in Lucknow, gas cooking, a two-wheeler commute, an asthmatic child. */
-export const DEFAULT_PROFILE: Profile = {
-  home: SAMPLE_PROFILE_PATCH.home,
-  commute: "bike",
-  km: 8,
-  cooking: SAMPLE_PROFILE_PATCH.cooking,
-  vulnerable: true,
-};
-export const DEFAULT_CITY = "lucknow";
+import { DEFAULT_CITY, DEFAULT_PROFILE, sameProfile } from "./airwiseDefaults";
+import { useLiveAir } from "./useLiveAir";
 
-export type Status = "loading" | "live" | "estimate";
-
-type CityRecord = (typeof CITIES)[number];
-
-/** The saved household, loaded once from a shared link or this device, and saved again only when the user changes it. */
-function useHousehold(lang: Lang) {
+/**
+ * All home-screen state and everything derived from it, in one place. The engine does the
+ * arithmetic; this only holds choices.
+ */
+export function useAirwise(lang: Lang = "en") {
   const [cityId, setCityIdRaw] = useState(DEFAULT_CITY);
+  const city = CITIES.find((c) => c.id === cityId) ?? FALLBACK_CITY;
+  const { air, status, nowHour, elapsed } = useLiveAir(city);
   const [profile, setProfileRaw] = useState<Profile>(DEFAULT_PROFILE);
   const [plan, setPlan] = useState<Plan>(NO_PLAN);
   const [prefill, setPrefill] = useState("");
   const [storeState, setStoreState] = useState<StoreState>("empty");
   const [hydrated, setHydrated] = useState(false);
-  const touched = useRef(false); // only the user's own changes are saved; opening someone's shared link never overwrites your save
+  // always the latest profile, so async callers never write over newer edits
+  const profileRef = useRef<Profile>(DEFAULT_PROFILE);
+  profileRef.current = profile;
+  // only the user's own changes are saved; opening someone's shared link never overwrites your save
+  const touched = useRef(false);
 
-  // First run: sample room first. City and household come from a shared link if there is one, else from this device's save, else the defaults.
+  // First run: sample room first. City and household come from a shared link if there is one, else
+  // from this device's save, else the defaults.
   useEffect(() => {
     const shared = decodeChoices(window.location.search);
     const { data, state } = readSaved();
     setStoreState(state);
     const nextCity = shared.city ?? data?.city;
     if (nextCity) setCityIdRaw(nextCity);
-    if (data || shared.profile)
-      setProfileRaw({ ...DEFAULT_PROFILE, ...(data?.profile ?? {}), ...(shared.profile ?? {}) });
-    if (shared.plan) setPlan(shared.plan);
+    const merged: Profile = {
+      ...DEFAULT_PROFILE,
+      ...(data?.profile ?? {}),
+      ...(shared.profile ?? {}),
+    };
+    if (data || shared.profile) setProfileRaw(merged);
+    if (shared.plan) setPlan(sanitizePlan(shared.plan, merged.commute));
     const ask = new URLSearchParams(window.location.search).get("ask"); // questions sent from the guide page
-    if (ask) setPrefill(ask.slice(0, MAX_PREFILL_LENGTH));
+    if (ask) setPrefill(ask.slice(0, 400));
     setHydrated(true);
   }, []);
 
@@ -76,16 +76,51 @@ function useHousehold(lang: Lang) {
     setStoreState(writeSaved({ city: cityId, profile }));
   }, [hydrated, cityId, profile]);
 
+  const hourly = air.hourly;
+  const base = useMemo(() => simulate(hourly, profile, NO_PLAN), [hourly, profile]);
+  const withPlan = useMemo(() => simulate(hourly, profile, plan), [hourly, profile, plan]);
+  const actions = useMemo(() => buildActions(hourly, profile, lang), [hourly, profile, lang]);
+  const schedule = useMemo(() => buildSchedule(hourly, profile, lang), [hourly, profile, lang]);
+  const best = bestHour(hourly);
+  const category = categoryOf(pmAt(hourly, nowHour));
+  const outdoorDay = useMemo(() => outdoorCigs(hourly), [hourly]);
+  const outdoorSoFar = useMemo(() => outdoorCigsSoFar(hourly, elapsed), [hourly, elapsed]);
+  const soFar = useMemo(
+    () => cigsSoFar(hourly, profile, plan, elapsed),
+    [hourly, profile, plan, elapsed],
+  );
+  const saved = base.cigs - withPlan.cigs;
+  const savedPct = base.meanPm > 0 ? Math.round((saved / base.cigs) * 100) : 0;
+
+  // The page itself clears as your exposure drops: --haze drives the sky, the sun, the grain and
+  // the room's smog layer.
+  // It is relative to your own before and after, so the change is visible on moderate days too (lib/haze.ts).
+  const nowPm = pmAt(hourly, nowHour);
+  useEffect(() => {
+    document.documentElement.style.setProperty(
+      "--haze",
+      hazeLevel(nowPm, base.meanPm, withPlan.meanPm).toFixed(3),
+    );
+  }, [nowPm, base.meanPm, withPlan.meanPm]);
+
   const setCityId = useCallback((id: string) => {
     touched.current = true;
     setCityIdRaw(id);
     setPlan(NO_PLAN);
   }, []);
-  const setProfile = useCallback((p: Profile) => {
+  /**
+   * Changing the household resets the plan, but only when something actually changed: an unchanged
+   * profile keeps the fixes already ticked.
+   */
+  const updateProfile = useCallback((next: Profile | ((cur: Profile) => Profile)) => {
+    const nextProfile = typeof next === "function" ? next(profileRef.current) : next;
+    if (sameProfile(nextProfile, profileRef.current)) return;
     touched.current = true;
-    setProfileRaw(p);
+    profileRef.current = nextProfile;
+    setProfileRaw(nextProfile);
     setPlan(NO_PLAN);
   }, []);
+  const setProfile = updateProfile;
   const toggle = useCallback((a: ActionResult) => setPlan((p) => toggleAction(p, a)), []);
   /** Forget what is saved on this device and go back to the sample family. */
   const forget = useCallback(() => {
@@ -97,118 +132,47 @@ function useHousehold(lang: Lang) {
   }, []);
 
   /** The only thing sent to the server: choices from fixed lists. The server recomputes every figure. */
-  const choices = useMemo(() => ({ city: cityId, ...profile, plan, lang }), [cityId, profile, plan, lang]);
+  const choices = useMemo(
+    () => ({ city: cityId, ...profile, plan, lang }),
+    [cityId, profile, plan, lang],
+  );
 
   return {
     cityId,
+    city,
     setCityId,
+    air,
+    hourly,
+    status,
+    nowHour,
     profile,
     setProfile,
     plan,
     setPlan,
     toggle,
     prefill,
-    storeState,
-    forget,
-    choices,
-  };
-}
-
-/** Live air for a city, refreshed every 15 minutes. A failed fetch is labelled as an estimate, never as live. */
-function useAirData(city: CityRecord) {
-  const [air, setAir] = useState<AirResult>(() => ({
-    hourly: estimateHourly(CITIES.find((c) => c.id === DEFAULT_CITY) ?? CITIES[0]),
-    source: "estimate",
-    temp: null,
-    wind: null,
-    updated: null,
-  }));
-  const [status, setStatus] = useState<Status>("loading");
-  const [nowHour, setNowHour] = useState(OUTDOOR_HOUR);
-  const [elapsed, setElapsed] = useState(OUTDOOR_HOUR); // hours since midnight India time, with minutes
-
-  useEffect(() => {
-    const ctrl = new AbortController();
-    setStatus("loading");
-    const run = () => {
-      void loadAir(city, ctrl.signal).then((r) => {
-        if (ctrl.signal.aborted) return;
-        setAir(r);
-        setStatus(r.source);
-        const c = istClock();
-        setNowHour(c.hour);
-        setElapsed(c.elapsed);
-      });
-    };
-    run();
-    const timer = setInterval(run, REFRESH_MS);
-    return () => {
-      ctrl.abort();
-      clearInterval(timer);
-    };
-  }, [city]);
-
-  return { air, status, nowHour, elapsed };
-}
-
-/** Everything derived from the air, the household and the plan. The engine does the arithmetic; this only memoises it. */
-function useExposure(hourly: number[], profile: Profile, plan: Plan, nowHour: number, elapsed: number) {
-  const base = useMemo(() => simulate(hourly, profile, NO_PLAN), [hourly, profile]);
-  const withPlan = useMemo(() => simulate(hourly, profile, plan), [hourly, profile, plan]);
-  const actions = useMemo(() => buildActions(hourly, profile), [hourly, profile]);
-  const schedule = useMemo(() => buildSchedule(hourly, profile), [hourly, profile]);
-  const outdoorDay = useMemo(() => outdoorCigs(hourly), [hourly]);
-  const outdoorSoFar = useMemo(() => outdoorCigsSoFar(hourly, elapsed), [hourly, elapsed]);
-  const soFar = useMemo(() => cigsSoFar(hourly, profile, plan, elapsed), [hourly, profile, plan, elapsed]);
-  const saved = base.cigs - withPlan.cigs;
-  return {
     base,
     withPlan,
     actions,
     schedule,
+    best,
+    cat: category,
+    saved,
+    savedPct,
+    storeState,
+    forget,
+    soFar,
+    elapsed,
     outdoorDay,
     outdoorSoFar,
-    soFar,
-    saved,
-    savedPct: base.meanPm > 0 ? Math.round((saved / base.cigs) * 100) : 0,
-    best: bestHour(hourly),
-    cat: categoryOf(hourly[nowHour]),
+    peak: Math.max(...hourly),
+    aqi: aqiFromPm(pmAt(hourly, nowHour)),
+    bestLabel: fmtHour(best),
+    planWords: planSummary(plan),
+    choices,
     co2Saved: base.co2Kg - withPlan.co2Kg,
   };
 }
 
-/** The page itself clears as your exposure drops: --haze drives the sky, the sun, the grain and the room's smog layer.
- * It is relative to your own before and after, so the change is visible on moderate days too (lib/haze.ts). */
-function useHaze(nowPm: number, beforePm: number, afterPm: number) {
-  useEffect(() => {
-    document.documentElement.style.setProperty("--haze", hazeLevel(nowPm, beforePm, afterPm).toFixed(3));
-  }, [nowPm, beforePm, afterPm]);
-}
-
-/** All home-screen state and everything derived from it, in one place. The engine does the arithmetic; this only holds choices. */
-export function useAirwise(lang: Lang = "en") {
-  const household = useHousehold(lang);
-  const city = CITIES.find((c) => c.id === household.cityId) ?? CITIES[0];
-  const { air, status, nowHour, elapsed } = useAirData(city);
-  const hourly = air.hourly;
-  const exposure = useExposure(hourly, household.profile, household.plan, nowHour, elapsed);
-  useHaze(hourly[nowHour], exposure.base.meanPm, exposure.withPlan.meanPm);
-
-  return {
-    ...household,
-    ...exposure,
-    city,
-    air,
-    hourly,
-    status,
-    nowHour,
-    elapsed,
-    peak: Math.max(...hourly),
-    aqi: aqiFromPm(hourly[nowHour]),
-    bestLabel: fmtHour(exposure.best),
-    planWords: planSummary(household.plan),
-  };
-}
-
+/** Everything the planner page needs, as returned by useAirwise. */
 export type Airwise = ReturnType<typeof useAirwise>;
-export type { ChatContext };

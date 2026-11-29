@@ -2,30 +2,33 @@
   "name": "airwise",
   "version": "0.1.0",
   "private": true,
-  "sideEffects": [
-    "*.css"
-  ],
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "tsc --noEmit && eslint .",
-    "format": "prettier --write .",
-    "format:check": "prettier --check .",
+    "lint": "eslint . && tsc --noEmit",
     "test": "vitest run",
-    "coverage": "vitest run --coverage",
     "smoke": "node scripts/smoke.mjs",
     "eval": "vitest run evals",
     "check": "node scripts/check.mjs",
     "e2e": "playwright test",
-    "hooks": "git config core.hooksPath .githooks"
+    "hooks": "git config core.hooksPath .githooks",
+    "typecheck": "tsc --noEmit",
+    "coverage": "vitest run --coverage",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "dead": "knip",
+    "circular": "madge --circular --extensions ts,tsx --ts-config tsconfig.json --exclude \"\\\\.test\\\\.\" app components lib mcp",
+    "dupes": "jscpd app components lib --ignore \"**/*.test.*\" --min-lines 5 --min-tokens 50 --threshold 1"
   },
   "dependencies": {
-    "next": "^15.5.29",
+    "next": "^16.4.6",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "@next/eslint-plugin-next": "^15.5.29",
     "@playwright/test": "^1.65.1",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
@@ -37,15 +40,24 @@
     "eslint": "^9.39.5",
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-jsx-a11y": "^6.10.2",
+    "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-simple-import-sort": "^14.0.0",
-    "jsdom": "^29.1.1",
+    "eslint-plugin-sonarjs": "^4.2.2",
+    "globals": "^17.14.0",
+    "jscpd": "^5.4.3",
+    "jsdom": "^31.0.1",
+    "knip": "^6.47.0",
+    "madge": "^8.0.0",
     "prettier": "^3.10.1",
-    "typescript": "^5.9.3",
-    "typescript-eslint": "^8.74.0",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.73.0",
     "vitest": "^5.1.1"
   },
   "overrides": {
-    "postcss": "^8.5.23"
+    "postcss": "^8.5.23",
+    "eslint-plugin-sonarjs": {
+      "typescript": "$typescript"
+    }
   },
   "engines": {
     "node": ">=20.9"

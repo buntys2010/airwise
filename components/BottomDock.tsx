@@ -1,8 +1,8 @@
+/** The phone's bottom bar, which switches between the room, plan, chat and share panels. */
 "use client";
-/** The bottom dock that switches between the home page stages. */
-
 import { useLang } from "./LangProvider";
 
+/** The panel the bottom bar has open on a phone. */
 export type ActiveTab = "room" | "plan" | "copilot" | "share";
 
 interface Props {
@@ -22,7 +22,7 @@ const TABS: {
 ];
 
 /** The four stages of the home screen, as a floating bar that stays within thumb reach. */
-export function BottomDock({ activeTab, onTabChange }: Props) {
+export function BottomDock({ activeTab, onTabChange }: Readonly<Props>) {
   const { t } = useLang();
   return (
     <nav className="dock" aria-label={t("dock.label")}>

@@ -1,17 +1,16 @@
+/** The chat panel: asks a question with the household's choices and shows the checked answer. */
 "use client";
-/** The Ask AirWise card: composes the question box, voice and the checked answer. */
-
 import { useCallback, useEffect, useState } from "react";
 
+import { runInBackground } from "@/lib/background";
 import type { Key } from "@/lib/i18n";
 
 import { useLang } from "../LangProvider";
-import { AnswerPanel } from "./AnswerPanel";
-import { ChatForm } from "./ChatForm";
-import { type Choices, useAsk } from "./useAsk";
-import { useVoice } from "./useVoice";
-
-export { CHAT_CLIENT_TIMEOUT_MS, type Choices, SLOW_AFTER_MS } from "./useAsk";
+import { useVoice } from "../useVoice";
+import { AnswerBody } from "./AnswerBody";
+import type { Choices } from "./api";
+import { CameraIcon, MicIcon } from "./icons";
+import { useAsk } from "./useAsk";
 
 interface Props {
   /** Only choices from fixed lists. The server recomputes every figure from them. */
@@ -23,101 +22,112 @@ interface Props {
 
 const SUGGESTIONS: Key[] = ["chat.q1", "chat.q2", "chat.q3", "chat.q4"];
 
-/** Suggested questions as one-tap buttons. */
-function Suggestions({
-  label,
-  questions,
-  onPick,
-}: {
-  label: string;
-  questions: string[];
-  onPick: (q: string) => void;
-}) {
-  return (
-    <div className="suggest" role="group" aria-label={label}>
-      {questions.map((text) => (
-        <button key={text} type="button" onClick={() => onPick(text)}>
-          {text}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-/** The opt-in switch for reading answers aloud. */
-function ReadAloudToggle({
-  label,
-  checked,
-  onChange,
-}: {
-  label: string;
-  checked: boolean;
-  onChange: (on: boolean) => void;
-}) {
-  return (
-    <label className="check readaloud">
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
-      <span>{label}</span>
-    </label>
-  );
-}
-
-/** Ask-anything card: suggested questions, a question box with voice, and a verified answer. */
-export function Chat({ choices, prefill = "", onCamera }: Props) {
+/** The question box: suggested questions, text or voice input, and the answer with its grounding note. */
+export function Chat({ choices, prefill = "", onCamera }: Readonly<Props>) {
   const { lang, t } = useLang();
   const [q, setQ] = useState("");
-  const voice = useVoice(lang, setQ);
-  const { speakIfEnabled, clearVoiceMsg } = voice;
-  const { ask, answer, note, busy, slow, error } = useAsk(choices, t, speakIfEnabled);
+
+  // The transcript lands in the box for the user to check and send.
+  const onTranscript = useCallback((text: string) => setQ(text), []);
+  const voice = useVoice(lang, onTranscript);
+  const { answer, note, busy, slow, error, ask } = useAsk(choices, {
+    t,
+    onAnswer: voice.readOut,
+    onStart: voice.clearMessage,
+  });
 
   useEffect(() => {
     if (prefill) setQ(prefill);
   }, [prefill]);
 
-  const send = useCallback(
-    (question: string) => {
-      clearVoiceMsg();
-      void ask(question);
-    },
-    [ask, clearVoiceMsg],
-  );
-
-  const noteText = note ? (typeof note === "string" ? t(note) : t(note.key, note.vars)) : "";
+  let noteText = "";
+  if (note) noteText = typeof note === "string" ? t(note) : t(note.key, note.vars);
+  let voiceText = "";
+  if (voice.listening) voiceText = t("voice.listening");
+  else if (voice.message) voiceText = t(voice.message);
   return (
     <div className="panel chat">
-      <Suggestions
-        label={t("chat.suggested")}
-        questions={SUGGESTIONS.map((k) => t(k))}
-        onPick={(text) => {
-          setQ(text);
-          send(text);
+      <div className="suggest" role="group" aria-label={t("chat.suggested")}>
+        {SUGGESTIONS.map((k) => (
+          <button
+            key={k}
+            type="button"
+            onClick={() => {
+              setQ(t(k));
+              runInBackground(ask(t(k)));
+            }}
+          >
+            {t(k)}
+          </button>
+        ))}
+      </div>
+      <form
+        className="chatform"
+        onSubmit={(e) => {
+          e.preventDefault();
+          runInBackground(ask(q));
         }}
-      />
-      <ChatForm
-        lang={lang}
-        t={t}
-        value={q}
-        onChange={setQ}
-        onSubmit={() => send(q)}
-        busy={busy}
-        onCamera={onCamera}
-        mic={{ supported: voice.micSupported, listening: voice.listening, onToggle: voice.toggleMic }}
-      />
+      >
+        <label htmlFor="q" className="sr-only">
+          {t("chat.label")}
+        </label>
+        <input
+          id="q"
+          type="text"
+          maxLength={400}
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder={t("chat.placeholder")}
+          autoComplete="off"
+          lang={lang}
+        />
+        <div className="chatactions">
+          {onCamera && (
+            <button
+              type="button"
+              className="iconbtn"
+              onClick={onCamera}
+              aria-label={t("chat.photo")}
+            >
+              <CameraIcon />
+              <span aria-hidden="true">{t("chat.photoShort")}</span>
+            </button>
+          )}
+          {voice.micSupported && (
+            <button
+              type="button"
+              className={`iconbtn${voice.listening ? " on" : ""}`}
+              onClick={voice.toggleMic}
+              aria-pressed={voice.listening}
+              aria-label={voice.listening ? t("voice.stop") : t("voice.mic")}
+            >
+              <MicIcon />
+              <span aria-hidden="true">
+                {voice.listening ? t("voice.stopShort") : t("voice.micShort")}
+              </span>
+            </button>
+          )}
+          <button className="btn send" type="submit" disabled={busy}>
+            {busy ? t("chat.thinking") : t("chat.send")}
+          </button>
+        </div>
+      </form>
       <p className="voicemsg" role="status" aria-live="polite">
-        {voice.listening ? t("voice.listening") : voice.voiceMsg ? t(voice.voiceMsg) : ""}
+        {voiceText}
       </p>
       {voice.speakSupported && (
-        <ReadAloudToggle label={t("voice.read")} checked={voice.readAloud} onChange={voice.setReadAloud} />
+        <label className="check readaloud">
+          <input
+            type="checkbox"
+            checked={voice.readAloud}
+            onChange={(e) => voice.setReadAloud(e.target.checked)}
+          />
+          <span>{t("voice.read")}</span>
+        </label>
       )}
-      <AnswerPanel
-        lang={lang}
-        busy={busy}
-        slow={slow}
-        error={error}
-        answer={answer}
-        footnote={`${noteText}. ${t("chat.disclaimer")}`}
-        labels={{ thinking: t("chat.thinking"), slow: t("chat.slow"), empty: t("chat.empty") }}
-      />
+      <div className="answer" aria-live="polite" aria-busy={busy} lang={answer ? lang : undefined}>
+        <AnswerBody busy={busy} slow={slow} error={error} answer={answer} noteText={noteText} />
+      </div>
     </div>
   );
 }

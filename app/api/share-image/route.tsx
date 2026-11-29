@@ -1,65 +1,78 @@
-/** Share-image endpoint: draws the plan as a picture from choices only. */
-
+/** GET /api/share-image: renders the shareable card as a PNG from a city and a few validated choices. */
 import { ImageResponse } from "next/og";
 
+import { istClock } from "@/lib/air/live";
+import { getCityAir } from "@/lib/air/server";
 import { cigsSoFar } from "@/lib/cigsHourly";
-import { CITIES, getCityAir, istClock } from "@/lib/data";
-import { aqiFromPm, categoryOf, NO_PLAN, planSummary, type Profile, simulate } from "@/lib/engine";
+import { CITIES } from "@/lib/cities";
+import { FALLBACK_CITY } from "@/lib/cities";
+import { planSummary } from "@/lib/engine/actions";
+import { aqiFromPm, categoryOf } from "@/lib/engine/aqi";
+import { NO_PLAN, type Plan, pmAt, type Profile, simulate } from "@/lib/engine/model";
 import { json } from "@/lib/http";
+import { categoryLabel } from "@/lib/i18n";
+import { withObservability } from "@/lib/observe";
 import { clientIp, createLimiter } from "@/lib/ratelimit";
 import { decodeChoices } from "@/lib/share";
 
-import { Poster, type PosterData } from "./poster";
-import { layoutFor } from "./theme";
+import { cardSize, ShareCardImage } from "./card";
+import type { CardData } from "./model";
 
 export const runtime = "nodejs";
 export const maxDuration = 30;
 
 const limited = createLimiter(20, 60_000);
 
-const DEFAULT_PROFILE: Profile = { home: "leaky", commute: "bike", km: 8, cooking: "lpg", vulnerable: true };
-const MAX_FIXES_SHOWN = 3;
-const IMAGE_HEADERS = {
-  "Cache-Control": "public, max-age=300, s-maxage=600",
-  "X-Content-Type-Options": "nosniff",
+const DEFAULT_PROFILE: Profile = {
+  home: "leaky",
+  commute: "bike",
+  km: 8,
+  cooking: "lpg",
+  vulnerable: true,
 };
 
-/** Recomputes every figure on the poster from live air data and the shared choices. */
-async function buildPosterData(search: string): Promise<PosterData> {
-  const shared = decodeChoices(search);
-  const city = CITIES.find((c) => c.id === shared.city) ?? CITIES.find((c) => c.id === "delhi") ?? CITIES[0];
+/**
+ * GET /api/share-image?city=…&home=…&plan=seal,purifier&size=card|og
+ * The query carries CHOICES only (same format as a share link). Every number is recomputed here
+ * from live air data, so a link cannot forge a figure.
+ */
+export const GET = withObservability("share-image", async (req: Request) => {
+  if (limited(clientIp(req)))
+    return json({ error: "Too many requests. Try again in a minute." }, 429);
+  const url = new URL(req.url);
+  const shared = decodeChoices(url.search);
+  const city =
+    CITIES.find((c) => c.id === shared.city) ??
+    CITIES.find((c) => c.id === "delhi") ??
+    FALLBACK_CITY;
   const profile: Profile = { ...DEFAULT_PROFILE, ...(shared.profile ?? {}) };
-  const plan = shared.plan ?? NO_PLAN;
+  const plan: Plan = shared.plan ?? NO_PLAN;
+  const og = url.searchParams.get("size") === "og";
+
   const air = await getCityAir(city);
   const hour = istClock().hour;
   const base = simulate(air.hourly, profile, NO_PLAN);
   const withPlan = simulate(air.hourly, profile, plan);
   const saved = Math.max(0, base.cigs - withPlan.cigs);
-  return {
+
+  const card: CardData = {
+    og,
     cityName: city.name,
-    aqi: aqiFromPm(air.hourly[hour]),
-    level: categoryOf(air.hourly[hour]).label,
+    aqi: aqiFromPm(pmAt(air.hourly, hour)),
+    level: categoryLabel(categoryOf(pmAt(air.hourly, hour)).tone),
     baseCigs: base.cigs,
     planCigs: withPlan.cigs,
     baseSoFar: cigsSoFar(base, hour),
     planSoFar: cigsSoFar(withPlan, hour),
-    pctLess: base.cigs > 0 ? Math.round((saved / base.cigs) * 100) : 0,
-    fixes: planSummary(plan).slice(0, MAX_FIXES_SHOWN),
+    pct: base.cigs > 0 ? Math.round((saved / base.cigs) * 100) : 0,
+    fixes: planSummary(plan).slice(0, 3),
   };
-}
 
-/**
- * GET /api/share-image?city=…&home=…&plan=seal,purifier&size=card|og
- * The query carries CHOICES only (same format as a share link). Every number is recomputed here from live air data, so a link cannot forge a figure.
- */
-export async function GET(req: Request) {
-  if (limited(clientIp(req))) return json({ error: "Too many requests. Try again in a minute." }, 429);
-  const url = new URL(req.url);
-  const layout = layoutFor(url.searchParams.get("size") === "og");
-  const data = await buildPosterData(url.search);
-  return new ImageResponse(<Poster data={data} layout={layout} />, {
-    width: layout.width,
-    height: layout.height,
-    headers: IMAGE_HEADERS,
+  return new ImageResponse(<ShareCardImage d={card} />, {
+    ...cardSize(og),
+    headers: {
+      "Cache-Control": "public, max-age=300, s-maxage=600",
+      "X-Content-Type-Options": "nosniff",
+    },
   });
-}
+});

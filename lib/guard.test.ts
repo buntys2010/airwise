@@ -20,7 +20,9 @@ const facts = {
 
 describe("extractNumbers", () => {
   it("finds integers, decimals and thousands separators", () => {
-    expect(extractNumbers("PM2.5 is 212 and 1,200 people, 3.7 cigarettes")).toEqual([2.5, 212, 1200, 3.7]);
+    expect(extractNumbers("PM2.5 is 212 and 1,200 people, 3.7 cigarettes")).toEqual([
+      2.5, 212, 1200, 3.7,
+    ]);
   });
   it("ignores text without digits, and subscript characters", () => {
     expect(extractNumbers("CO₂ saved, no numbers here")).toEqual([]);
@@ -29,12 +31,12 @@ describe("extractNumbers", () => {
 
 describe("allowedNumbers", () => {
   it("collects numbers from values, nested objects and strings, plus honest roundings", () => {
-    const a = allowedNumbers(facts);
-    for (const n of [212.4, 212, 3.74, 3.7, 4, 2, 53, 1.9]) expect(a).toContain(n);
+    const allowed = allowedNumbers(facts);
+    for (const n of [212.4, 212, 3.74, 3.7, 4, 2, 53, 1.9]) expect(allowed).toContain(n);
   });
   it("always allows the names PM2.5, N95 and MERV 13", () => {
-    const a = allowedNumbers({});
-    for (const n of [2.5, 95, 13]) expect(a).toContain(n);
+    const allowed = allowedNumbers({});
+    for (const n of [2.5, 95, 13]) expect(allowed).toContain(n);
   });
 });
 
@@ -102,12 +104,17 @@ describe("Hindi and Devanagari digits", () => {
     options: [{ title: "Run a purifier", pct: 53, cigs: 1.9 }],
   };
   it("reads Devanagari digits as numbers", () => {
-    expect(extractNumbers("आज PM2.5 २१२ है और ५३% कम होगा, १,२०० लोग")).toEqual([2.5, 212, 53, 1200]);
+    expect(extractNumbers("आज PM2.5 २१२ है और ५३% कम होगा, १,२०० लोग")).toEqual([
+      2.5, 212, 53, 1200,
+    ]);
     expect(extractNumbers("३.७ सिगरेट")).toEqual([3.7]);
   });
   it("accepts Hindi text whose numbers are supplied, in either digit script", () => {
     expect(
-      isGrounded("आज हवा खराब है। PM2.5 २१२ है, यानी लगभग ४ सिगरेट। प्यूरीफायर से ५३% कमी होगी।", hiFacts),
+      isGrounded(
+        "आज हवा खराब है। PM2.5 २१२ है, यानी लगभग ४ सिगरेट। प्यूरीफायर से ५३% कमी होगी।",
+        hiFacts,
+      ),
     ).toBe(true);
     expect(isGrounded("प्यूरीफायर से 53% कमी होगी।", hiFacts)).toBe(true);
   });

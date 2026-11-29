@@ -1,7 +1,11 @@
+/** The web app manifest, so the app can be installed to a phone's home screen. */
 import type { MetadataRoute } from "next";
 
+import { BRAND } from "@/lib/palette";
+
 /**
- * Makes AirWise installable ("Add to Home Screen"). No service worker: the app needs the network for live air anyway,
+ * Makes AirWise installable ("Add to Home Screen"). No service worker: the app needs the network
+ * for live air anyway,
  * and installability only needs a manifest with icons over HTTPS.
  */
 export default function manifest(): MetadataRoute.Manifest {
@@ -14,8 +18,8 @@ export default function manifest(): MetadataRoute.Manifest {
     scope: "/",
     display: "standalone",
     orientation: "portrait",
-    background_color: "#12222a",
-    theme_color: "#12222a",
+    background_color: BRAND.ink,
+    theme_color: BRAND.ink,
     lang: "en-IN",
     categories: ["health", "lifestyle", "weather"],
     icons: [

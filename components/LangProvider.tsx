@@ -1,10 +1,9 @@
+/** Holds the chosen language and exposes `t`, so any component can translate. */
 "use client";
-/** Language state shared by every component, with a translate function. */
-
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 
-import type { Lang } from "@/lib/chat";
 import { type Key, t as translate } from "@/lib/i18n";
+import type { Lang } from "@/lib/lang";
 
 interface Ctx {
   lang: Lang;
@@ -12,11 +11,18 @@ interface Ctx {
   t: (key: Key, vars?: Record<string, string | number>) => string;
 }
 
-const LangContext = createContext<Ctx>({ lang: "en", setLang: () => {}, t: (k, v) => translate("en", k, v) });
+const LangContext = createContext<Ctx>({
+  lang: "en",
+  setLang: () => undefined,
+  t: (k, v) => translate("en", k, v),
+});
 const STORE = "airwise.lang";
 
-/** Holds the interface language, remembers it on the device, and keeps <html lang> in step so screen readers pick the right voice. */
-export function LangProvider({ children }: { children: React.ReactNode }) {
+/**
+ * Holds the interface language, remembers it on the device, and keeps <html lang> in step so screen
+ * readers pick the right voice.
+ */
+export function LangProvider({ children }: Readonly<{ children: React.ReactNode }>) {
   const [lang, setLangState] = useState<Lang>("en");
   useEffect(() => {
     try {
@@ -44,5 +50,5 @@ export function LangProvider({ children }: { children: React.ReactNode }) {
   return <LangContext.Provider value={value}>{children}</LangContext.Provider>;
 }
 
-/** The current language and a translate function bound to it. */
+/** The current language and its `t` translator. Must be used under LangProvider. */
 export const useLang = () => useContext(LangContext);

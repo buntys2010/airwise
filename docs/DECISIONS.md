@@ -4,7 +4,7 @@ Short records of choices that shape the code. Each says what was decided, why, a
 
 ## ADR 1: Numbers come from code; the model only explains
 
-**Decision.** All figures (exposure, cigarettes, savings, CO₂, costs) are computed by the pure engine in [`lib/engine/`](../lib/engine/index.ts). Gemini receives a facts block built from that engine and may only restate it.
+**Decision.** All figures (exposure, cigarettes, savings, CO₂, costs) are computed by the pure engine in [`lib/engine/`](../lib/engine/model.ts). Gemini receives a facts block built from that engine and may only restate it.
 
 **Why.** A language model that computes health figures will sometimes invent them. A deterministic engine is testable, explainable (every action card shows its working) and identical in the UI, the chat context, the day plan and the MCP server.
 
@@ -12,7 +12,7 @@ Short records of choices that shape the code. Each says what was decided, why, a
 
 ## ADR 2: The browser sends choices, never numbers
 
-**Decision.** Chat, plan and share-image endpoints accept only choices from fixed lists ([`lib/chat.ts`](../lib/chat.ts), [`lib/share.ts`](../lib/share.ts)). The server recomputes every fact from live air data.
+**Decision.** Chat, plan and share-image endpoints accept only choices from fixed lists ([`lib/chat.ts`](../lib/chat/index.ts), [`lib/share.ts`](../lib/share.ts)). The server recomputes every fact from live air data.
 
 **Why.** A forged link or request then cannot make AirWise display or repeat a figure it did not calculate, and free text never reaches the model as an instruction.
 
@@ -28,7 +28,7 @@ Short records of choices that shape the code. Each says what was decided, why, a
 
 ## ADR 4: One module calls Gemini
 
-**Decision.** [`lib/gemini.ts`](../lib/gemini.ts) is the only code that talks to the Gemini API. It owns time limits, a per-minute budget, model fallback and structured logs that never contain the prompt, question or image.
+**Decision.** [`lib/gemini.ts`](../lib/gemini/index.ts) is the only code that talks to the Gemini API. It owns time limits, a per-minute budget, model fallback and structured logs that never contain the prompt, question or image.
 
 **Why.** One place to bound cost and latency, and one place to audit what leaves the server.
 

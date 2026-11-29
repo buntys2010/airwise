@@ -1,9 +1,10 @@
-import type { Tone } from "@/lib/engine";
-import { TONE_FILL as FILL } from "@/lib/toneColors";
+/** The marker shapes for the map: the shape, not only the colour, says the air-quality level. */
+import type { Tone } from "@/lib/engine/aqi";
+import { BRAND, TONE_COLOUR } from "@/lib/palette";
 
 /** A small marker whose SHAPE says the level, so colour is never the only signal. */
-export function Shape({ tone, r }: { tone: Tone; r: number }) {
-  const common = { fill: FILL[tone], className: "map-pt" };
+export function Shape({ tone, r }: Readonly<{ tone: Tone; r: number }>) {
+  const common = { fill: TONE_COLOUR[tone], className: "map-pt" };
   switch (tone) {
     case "good":
       return <circle r={r} {...common} />;
@@ -26,7 +27,7 @@ export function Shape({ tone, r }: { tone: Tone; r: number }) {
           <circle r={r * 1.1} {...common} />
           <path
             d={`M${-r * 0.6} ${-r * 0.6} L${r * 0.6} ${r * 0.6} M${r * 0.6} ${-r * 0.6} L${-r * 0.6} ${r * 0.6}`}
-            stroke="#12222a"
+            stroke={BRAND.ink}
             strokeWidth={1.6}
           />
         </g>

@@ -1,25 +1,86 @@
-/** The words of the guide page: steps, features, example questions, tips and terms. Kept apart from the layout so copy can change without touching components. */
+/** The guide's text: the quick start, every feature, prompt ideas, tips and plain-language terms. */
 
-export const STEPS: [string, string][] = [
+/** Plain-language terms, as [term, meaning] pairs. */
+export const TERMS: [string, string][] = [
   [
-    "Pick your city",
-    "The air quality loads live for that city. The badge at the top right shows when it was last updated.",
+    "PM2.5",
+    "Tiny particles in the air, 2.5 micrometres or smaller, that can reach deep into the lungs. Measured in µg/m³, micrograms per cubic metre of air.",
   ],
   [
-    "Describe your household",
-    "Choose your home type, how you commute, what you cook on, and whether a child, older adult or someone with asthma lives with you.",
+    "AQI",
+    "Air Quality Index. A 0 to 500 scale made from PM2.5. Higher is worse, and above 300 is hazardous.",
   ],
   [
-    "Read your number",
-    "The big figure is how many cigarettes a day your breathing is worth if you change nothing.",
+    "Exposure",
+    "The average PM2.5 you actually breathe across the day, weighing hours at home, in transit, outdoors and cooking.",
   ],
   [
-    "Build your plan",
-    "Press Add to my plan on any action, or press Clear my air to switch on everything that applies. Watch the number, and the sky, fall.",
+    "Cigarettes a day",
+    "A way to picture exposure. About 22 µg/m³ of PM2.5 across a day is treated as one cigarette. It is a rule of thumb, not a medical measure.",
   ],
-  ["Ask or share", "Ask AirWise a question about your plan, or print a one-page notice for your building."],
+  [
+    "Infiltration",
+    "How much outdoor smog gets inside. A sealed, air-conditioned home lets in about a third. A gappy old window lets in most of it.",
+  ],
 ];
 
+/** Tips for asking better questions, as [title, advice] pairs. */
+export const TIPS: [string, string][] = [
+  [
+    "Set up your household first",
+    "Answers use your profile and plan. Choose your home, commute and cooking before you ask.",
+  ],
+  [
+    "Name who and when",
+    "Say who the question is about and what time of day, for example a toddler, a morning walk, or an evening commute.",
+  ],
+  [
+    "Ask one thing at a time",
+    "Short, specific questions get short, specific answers. You can always ask a follow-up.",
+  ],
+  [
+    "Ask about your plan",
+    "Questions such as which action first, or what is cheapest, work best, because AirWise knows your numbers.",
+  ],
+];
+
+/** Example questions, grouped by topic. */
+export const PROMPTS: { group: string; items: string[] }[] = [
+  {
+    group: "Masks and going out",
+    items: [
+      "Do I really need an N95?",
+      "Is it safe for my child to play outside this evening?",
+      "How should I wear an N95 so it actually seals?",
+    ],
+  },
+  {
+    group: "At home",
+    items: [
+      "When should I open the windows?",
+      "Which room should I put the purifier in first?",
+      "What can I do for indoor air if I cannot afford a purifier?",
+    ],
+  },
+  {
+    group: "Cooking and commuting",
+    items: [
+      "What should I change about cooking?",
+      "Is the metro really better than my two-wheeler for smog?",
+      "Is an electric car worth it for cleaner air?",
+    ],
+  },
+  {
+    group: "Your plan",
+    items: [
+      "Which action should I do first?",
+      "Explain my cigarette number in simple words.",
+      "What is the cheapest way to cut my exposure?",
+    ],
+  },
+];
+
+/** Every feature with what it shows and how to use it. */
 export const FEATURES: { name: string; what: string; how: string }[] = [
   {
     name: "Live air badge",
@@ -34,7 +95,7 @@ export const FEATURES: { name: string; what: string; how: string }[] = [
   {
     name: "Outdoors-all-day cigarettes",
     what: "Next to the city name, a small row of cigarettes shows what a person breathes standing outdoors all day in that city at today's levels, and how much of it has passed so far. It is about the city, not your household.",
-    how: "Read the line beside the row. It burns down when you open the page or change city. Your own figure is the big gauge lower down.",
+    how: "Read the line beside the row. It shows how much of the day has burned so far. Your own figure is the big gauge lower down.",
   },
   {
     name: "Photo of your room",
@@ -113,79 +174,26 @@ export const FEATURES: { name: string; what: string; how: string }[] = [
   },
 ];
 
-export const PROMPTS: { group: string; items: string[] }[] = [
-  {
-    group: "Masks and going out",
-    items: [
-      "Do I really need an N95?",
-      "Is it safe for my child to play outside this evening?",
-      "How should I wear an N95 so it actually seals?",
-    ],
-  },
-  {
-    group: "At home",
-    items: [
-      "When should I open the windows?",
-      "Which room should I put the purifier in first?",
-      "What can I do for indoor air if I cannot afford a purifier?",
-    ],
-  },
-  {
-    group: "Cooking and commuting",
-    items: [
-      "What should I change about cooking?",
-      "Is the metro really better than my two-wheeler for smog?",
-      "Is an electric car worth it for cleaner air?",
-    ],
-  },
-  {
-    group: "Your plan",
-    items: [
-      "Which action should I do first?",
-      "Explain my cigarette number in simple words.",
-      "What is the cheapest way to cut my exposure?",
-    ],
-  },
-];
-
-export const TIPS: [string, string][] = [
+/** The quick start, in order, as [title, instruction] pairs. */
+export const STEPS: [string, string][] = [
   [
-    "Set up your household first",
-    "Answers use your profile and plan. Choose your home, commute and cooking before you ask.",
+    "Pick your city",
+    "The air quality loads live for that city. The badge at the top right shows when it was last updated.",
   ],
   [
-    "Name who and when",
-    "Say who the question is about and what time of day, for example a toddler, a morning walk, or an evening commute.",
+    "Describe your household",
+    "Choose your home type, how you commute, what you cook on, and whether a child, older adult or someone with asthma lives with you.",
   ],
   [
-    "Ask one thing at a time",
-    "Short, specific questions get short, specific answers. You can always ask a follow-up.",
+    "Read your number",
+    "The big figure is how many cigarettes a day your breathing is worth if you change nothing.",
   ],
   [
-    "Ask about your plan",
-    "Questions such as which action first, or what is cheapest, work best, because AirWise knows your numbers.",
-  ],
-];
-
-export const TERMS: [string, string][] = [
-  [
-    "PM2.5",
-    "Tiny particles in the air, 2.5 micrometres or smaller, that can reach deep into the lungs. Measured in µg/m³, micrograms per cubic metre of air.",
+    "Build your plan",
+    "Press Add to my plan on any action, or press Clear my air to switch on everything that applies. Watch the number, and the sky, fall.",
   ],
   [
-    "AQI",
-    "Air Quality Index. A 0 to 500 scale made from PM2.5. Higher is worse, and above 300 is hazardous.",
-  ],
-  [
-    "Exposure",
-    "The average PM2.5 you actually breathe across the day, weighing hours at home, in transit, outdoors and cooking.",
-  ],
-  [
-    "Cigarettes a day",
-    "A way to picture exposure. About 22 µg/m³ of PM2.5 across a day is treated as one cigarette. It is a rule of thumb, not a medical measure.",
-  ],
-  [
-    "Infiltration",
-    "How much outdoor smog gets inside. A sealed, air-conditioned home lets in about a third. A gappy old window lets in most of it.",
+    "Ask or share",
+    "Ask AirWise a question about your plan, or print a one-page notice for your building.",
   ],
 ];

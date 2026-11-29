@@ -1,7 +1,7 @@
-#!/usr/bin/env node
 /**
  * `npm run check`: one command that proves the build is healthy and prints a proof card of real numbers.
- * Runs the type-check, the whole test suite (which includes the accessibility scans and the eval set), a production
+ * Runs the type-check, the whole test suite (which includes the accessibility scans and the eval
+ * set), a production
  * build with the bundle budget, and the dependency audit. Exits 1 if anything fails.
  */
 import { spawnSync } from "node:child_process";
@@ -9,7 +9,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { checkBudget, PAGE_BUDGET_KB, parseBuildLog } from "./budget.mjs";
+import { checkBudget, measureBuild, PAGE_BUDGET_KB } from "./budget.mjs";
 
 const shell = process.platform === "win32";
 const run = (cmd, args, opts = {}) =>
@@ -24,7 +24,7 @@ const row = (label, ok, text) => {
 
 // 1. type-check
 const tsc = run("npx", ["tsc", "--noEmit"]);
-row("Type-check", tsc.status === 0, tsc.status === 0 ? "pass" : "FAIL (run npm run lint)");
+row("Type-check", tsc.status === 0, tsc.status === 0 ? "pass" : "FAIL (run npm run typecheck)");
 
 // 2. tests, with a machine-readable report
 const json = path.join(dir, "vitest.json");
@@ -39,7 +39,11 @@ if (!report) {
   row("Tests", false, "FAIL (no report; run npm test)");
 } else {
   const results = report.testResults.flatMap((f) =>
-    f.assertionResults.map((a) => ({ file: f.name.replace(/\\/g, "/"), name: a.fullName, status: a.status })),
+    f.assertionResults.map((a) => ({
+      file: f.name.replace(/\\/g, "/"),
+      name: a.fullName,
+      status: a.status,
+    })),
   );
   const failedTests = results.filter((r) => r.status === "failed");
   row(
@@ -55,7 +59,10 @@ if (!report) {
     `${axeScans.length} automated axe scans of the pages, ${axeBad.length} with violations`,
   );
   const evals = results.filter(
-    (r) => r.file.includes("/evals/eval.test.ts") && /: /.test(r.name) && /\b[a-z]{3}-\d\d:/.test(r.name),
+    (r) =>
+      r.file.includes("/evals/eval.test.ts") &&
+      /: /.test(r.name) &&
+      /\b[a-z]{3}-\d\d:/.test(r.name),
   );
   const evalPass = evals.filter((r) => r.status === "passed").length;
   row(
@@ -67,10 +74,9 @@ if (!report) {
 
 // 3. production build and bundle budget
 const build = run("npx", ["next", "build"]);
-const log = `${build.stdout}\n${build.stderr}`;
 if (build.status !== 0) row("Build", false, "FAIL (run npm run build)");
 else {
-  const result = checkBudget(parseBuildLog(log));
+  const result = checkBudget(measureBuild(".next"));
   row(
     "First-load JS",
     result.ok,
@@ -94,6 +100,6 @@ for (const [label, text] of rows) console.log(`  ${label.padEnd(width)}  ${text}
 console.log(failed ? "\nResult: FAIL\n" : "\nResult: all checks passed\n");
 writeFileSync(
   path.join(process.cwd(), ".last-check.txt"),
-  rows.map((r) => `${r[0].padEnd(width)}  ${r[1]}`).join("\n") + "\n",
+  `${rows.map((r) => `${r[0].padEnd(width)}  ${r[1]}`).join("\n")}\n`,
 );
-process.exit(failed ? 1 : 0);
+process.exitCode = failed ? 1 : 0;

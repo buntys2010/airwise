@@ -1,15 +1,23 @@
-/** Day plan and community notice: the calculated plan, its prompt and its checks. */
-
-import { buildContext, type ChatContext, type Choices, type Lang } from "./chat";
-import { bestHour, buildActions, categoryOf, type Profile, type Tone } from "./engine";
+/**
+ * The day plan and community plan: the prompt for Gemini, the shape it must answer in, and the
+ * offline rules.
+ */
+import { buildContext, type ChatContext, type Choices } from "./chat";
+import { buildActions } from "./engine/actions";
+import { categoryOf, type Tone } from "./engine/aqi";
+import { bestHour, pmAt, type Profile } from "./engine/model";
 import { verify } from "./guard";
+import { asRecord } from "./json";
+import { type Lang } from "./lang";
 import { buildSchedule, type ScheduleEntry } from "./schedule";
 
+/** The day plan as shown: a headline and timed steps. */
 export interface DayPlan {
   headline: string;
   steps: { time: string; text: string }[];
 }
 
+/** What is sent to Gemini: the grounded context and the schedule it may rephrase. */
 export interface PlanRequest {
   context: ChatContext;
   schedule: Pick<ScheduleEntry, "time" | "title" | "detail">[];
@@ -23,7 +31,10 @@ const clean = (v: unknown, max: number): string =>
         .slice(0, max)
     : "";
 
-/** Built on the SERVER from the user's choices: the schedule and every number in it come from the engine and the air data. */
+/**
+ * Built on the SERVER from the user's choices: the schedule and every number in it come from the
+ * engine and the air data.
+ */
 export function buildPlanRequest(
   c: Choices,
   hourly: number[],
@@ -32,10 +43,15 @@ export function buildPlanRequest(
 ): PlanRequest {
   return {
     context: buildContext(c, hourly, nowHour, elapsed),
-    schedule: buildSchedule(hourly, c.profile).map(({ time, title, detail }) => ({ time, title, detail })),
+    schedule: buildSchedule(hourly, c.profile).map(({ time, title, detail }) => ({
+      time,
+      title,
+      detail,
+    })),
   };
 }
 
+/** The shape Gemini must reply in, so the answer can be parsed and checked. */
 export const PLAN_SCHEMA = {
   type: "OBJECT",
   properties: {
@@ -52,7 +68,7 @@ export const PLAN_SCHEMA = {
   required: ["headline", "steps"],
 };
 
-/** The prompt that asks the model to rewrite the calculated day in friendly words, with the same times and no new numbers. */
+/** The model prompt for rewording the day's schedule, with the schedule fenced as data. */
 export function buildPlanPrompt(req: PlanRequest, lang: Lang = "en"): string {
   return [
     "You are AirWise. Rewrite the household's clear-air day as a warm, plain-language plan.",
@@ -74,7 +90,8 @@ export function buildPlanPrompt(req: PlanRequest, lang: Lang = "en"): string {
 }
 
 /**
- * Validates the model's JSON: right shape, bounded sizes, same step times as the schedule, and every number grounded in the facts.
+ * Validates the model's JSON: right shape, bounded sizes, same step times as the schedule, and
+ * every number grounded in the facts.
  * Returns null when anything is off, so the caller serves the deterministic plan instead.
  */
 export function validatePlan(text: string, req: PlanRequest): DayPlan | null {
@@ -84,15 +101,19 @@ export function validatePlan(text: string, req: PlanRequest): DayPlan | null {
   } catch {
     return null;
   }
-  const j = json as { headline?: unknown; steps?: unknown };
-  if (typeof j.headline !== "string" || !Array.isArray(j.steps) || j.steps.length !== req.schedule.length)
+  const parsed = asRecord(json);
+  if (
+    typeof parsed.headline !== "string" ||
+    !Array.isArray(parsed.steps) ||
+    parsed.steps.length !== req.schedule.length
+  )
     return null;
-  const steps = j.steps.map((s) => ({
-    time: clean((s as { time?: unknown })?.time, 10),
-    text: clean((s as { text?: unknown })?.text, 360),
+  const steps = parsed.steps.map((s) => ({
+    time: clean(asRecord(s).time, 10),
+    text: clean(asRecord(s).text, 360),
   }));
-  if (steps.some((s, i) => !s.text || s.time !== req.schedule[i].time)) return null;
-  const plan: DayPlan = { headline: clean(j.headline, 120), steps };
+  if (steps.some((s, i) => !s.text || s.time !== req.schedule[i]?.time)) return null;
+  const plan: DayPlan = { headline: clean(parsed.headline, 120), steps };
   if (!plan.headline) return null;
   const facts = { context: req.context, schedule: req.schedule };
   const everything = [plan.headline, ...plan.steps.map((s) => s.text)].join("\n");
@@ -107,10 +128,11 @@ export function schedulePlan(req: PlanRequest): DayPlan {
   };
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
-// Community plan: one page for a building, school or workplace. Deterministic; every figure comes from the engine.
+// -------------------------------------------------------------------------------------------------
+// Community plan: one page for a building, school or workplace. Deterministic; every figure comes
+// from the engine.
 
-export type CommunityRule =
+type CommunityRule =
   | "rule.noBurning"
   | "rule.carpool"
   | "rule.timeEvents"
@@ -119,6 +141,7 @@ export type CommunityRule =
   | "rule.indoorPlay"
   | "rule.maskStock";
 
+/** The rules and fixes a community or school can adopt for today's air. */
 export interface CommunityPlan {
   tone: Tone;
   nowPm: number;
@@ -130,11 +153,16 @@ export interface CommunityPlan {
   rules: CommunityRule[];
 }
 
-/** The notice for a building: today's level, the cleanest hour, the fixes that help most and shared rules. */
-export function communityPlan(hourly: number[], profile: Profile, nowHour: number): CommunityPlan {
-  const tone = categoryOf(hourly[nowHour]).tone;
+/** The community notice for today's air: the three most useful fixes and the rules for this air level. */
+export function communityPlan(
+  hourly: number[],
+  profile: Profile,
+  nowHour: number,
+  lang: Lang = "en",
+): CommunityPlan {
+  const tone = categoryOf(pmAt(hourly, nowHour)).tone;
   const best = bestHour(hourly);
-  const fixes = buildActions(hourly, profile)
+  const fixes = buildActions(hourly, profile, lang)
     .filter((a) => a.applicable)
     .sort((a, b) => b.savedPm - a.savedPm)
     .slice(0, 3)
@@ -143,5 +171,12 @@ export function communityPlan(hourly: number[], profile: Profile, nowHour: numbe
   if (tone !== "good" && tone !== "moderate") rules.push("rule.checkVulnerable", "rule.doorsShut");
   if (tone === "unhealthy" || tone === "severe" || tone === "hazardous")
     rules.push("rule.indoorPlay", "rule.maskStock");
-  return { tone, nowPm: hourly[nowHour], bestHour: best, bestPm: hourly[best], fixes, rules };
+  return {
+    tone,
+    nowPm: pmAt(hourly, nowHour),
+    bestHour: best,
+    bestPm: pmAt(hourly, best),
+    fixes,
+    rules,
+  };
 }
