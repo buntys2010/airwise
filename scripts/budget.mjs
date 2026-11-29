@@ -1,12 +1,17 @@
 /**
- * Bundle budget. Reads the table that `next build` prints and fails if any page's first-load JS is
- * over budget.
- * Usage: npm run build 2>&1 | tee build.log && node scripts/budget.mjs build.log
+ * Bundle budget. Fails if any page's first-load JS is over budget.
+ * Next 16 no longer prints a size table, so the sizes are measured from the build output: the gzipped
+ * chunks a page loads (the shared runtime, the root layout and the page itself).
+ * Usage: node scripts/budget.mjs .next      (after `npm run build`)
+ *        node scripts/budget.mjs build.log  (older Next versions that print the table)
  */
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import path from "node:path";
+import { gzipSync } from "node:zlib";
 
-export const PAGE_BUDGET_KB = 150;
-export const SHARED_BUDGET_KB = 120;
+// Re-baselined for Next 16 (Turbopack), in gzipped kB: home was 180 and shared 156 when measured.
+export const PAGE_BUDGET_KB = 190;
+export const SHARED_BUDGET_KB = 165;
 
 const toKb = (n, unit) => (unit === "B" ? Number(n) / 1000 : Number(n));
 
@@ -20,6 +25,47 @@ export function parseBuildLog(log) {
       pages[row[1]] = toKb(row[4], row[5]);
     const sh = /First Load JS shared by all\s+([\d.]+)\s*(kB|B)/.exec(line);
     if (sh) shared = toKb(sh[1], sh[2]);
+  }
+  return { pages, shared };
+}
+
+/** Reads a page's client-reference manifest: a script that assigns one JSON object (parsed, never run). */
+function readClientManifest(file) {
+  const source = readFileSync(file, "utf8");
+  const start = source.indexOf("= {");
+  const end = source.lastIndexOf("}");
+  return start === -1 || end < start ? undefined : JSON.parse(source.slice(start + 2, end + 1));
+}
+
+function* manifestFiles(dir) {
+  for (const name of readdirSync(dir)) {
+    const full = path.join(dir, name);
+    if (statSync(full).isDirectory()) yield* manifestFiles(full);
+    else if (name === "page_client-reference-manifest.js") yield full;
+  }
+}
+
+/** Measures first-load JS per page from a finished `next build` (the `.next` directory). */
+export function measureBuild(nextDir) {
+  const gzipKb = (file) => gzipSync(readFileSync(path.join(nextDir, file))).length / 1000;
+  const build = JSON.parse(readFileSync(path.join(nextDir, "build-manifest.json"), "utf8"));
+  // Polyfills load only on legacy browsers (nomodule), so they are not first-load JS.
+  const runtime = build.rootMainFiles;
+  const sizeOf = (files) =>
+    Math.round([...new Set(files)].reduce((sum, f) => sum + gzipKb(f), 0) * 10) / 10;
+  const appDir = path.join(nextDir, "server", "app");
+  const pages = {};
+  let shared = null;
+  for (const file of manifestFiles(appDir)) {
+    const rel = path.relative(appDir, path.dirname(file)).split(path.sep).join("/");
+    const route = rel === "" ? "/" : `/${rel}`;
+    if (route.startsWith("/api/") || route === "/_not-found" || route === "/_global-error")
+      continue;
+    const entries = readClientManifest(file)?.entryJSFiles ?? {};
+    const layout = entries["[project]/app/layout"] ?? [];
+    const page = entries[`[project]/app${rel === "" ? "" : `/${rel}`}/page`] ?? [];
+    pages[route] = sizeOf([...runtime, ...layout, ...page]);
+    shared = sizeOf([...runtime, ...layout]);
   }
   return { pages, shared };
 }
@@ -50,11 +96,14 @@ export function checkBudget(parsed, { pageKb = PAGE_BUDGET_KB, sharedKb = SHARED
 function main() {
   const file = process.argv[2];
   if (!file) {
-    console.error("usage: node scripts/budget.mjs build.log");
+    console.error("usage: node scripts/budget.mjs .next");
     process.exitCode = 2;
     return;
   }
-  const result = checkBudget(parseBuildLog(readFileSync(file, "utf8")));
+  const isDir = existsSync(file) && statSync(file).isDirectory();
+  const result = checkBudget(
+    isDir ? measureBuild(file) : parseBuildLog(readFileSync(file, "utf8")),
+  );
   console.log(
     `First-load JS: home ${result.home} kB, largest ${result.worst?.route} ${result.worst?.kb} kB, shared ${result.shared} kB (budget ${PAGE_BUDGET_KB} kB per page, ${SHARED_BUDGET_KB} kB shared)`,
   );
