@@ -1,7 +1,15 @@
+import { existsSync } from "node:fs";
+
 import { describe, expect, it } from "vitest";
 
-// @ts-expect-error plain JavaScript module shared with the command-line script
-import { checkBudget, PAGE_BUDGET_KB, parseBuildLog } from "./budget.mjs";
+import {
+  checkBudget,
+  measureBuild,
+  PAGE_BUDGET_KB,
+  parseBuildLog,
+  SHARED_BUDGET_KB,
+  // @ts-expect-error plain JavaScript module shared with the command-line script
+} from "./budget.mjs";
 
 const LOG = `
    Creating an optimized production build ...
@@ -37,13 +45,16 @@ describe("checkBudget", () => {
   it("fails, naming the page, when a page grows past the budget", () => {
     const verdict = checkBudget(parseBuildLog(LOG.replace("136 kB", `${PAGE_BUDGET_KB + 1} kB`)));
     expect(verdict.ok).toBe(false);
-    expect(verdict.violations[0]).toMatch(/^\/ is 151 kB/);
+    expect(verdict.violations[0]).toMatch(new RegExp(`^/ is ${PAGE_BUDGET_KB + 1} kB`));
   });
   it("fails when the shared bundle grows, or when nothing could be read", () => {
     expect(
       checkBudget(
         parseBuildLog(
-          LOG.replace("shared by all             103 kB", "shared by all             130 kB"),
+          LOG.replace(
+            "shared by all             103 kB",
+            `shared by all             ${SHARED_BUDGET_KB + 1} kB`,
+          ),
         ),
       ).ok,
     ).toBe(false);
@@ -51,5 +62,15 @@ describe("checkBudget", () => {
   });
   it("accepts a custom budget", () => {
     expect(checkBudget(parseBuildLog(LOG), { pageKb: 100 }).ok).toBe(false);
+  });
+});
+
+// Needs `npm run build` first; CI runs the budget script right after the build, so it is skipped without one.
+describe.skipIf(!existsSync(".next/build-manifest.json"))("measureBuild", () => {
+  it("measures gzipped first-load JS per page from a finished build and stays within budget", () => {
+    const measured = measureBuild(".next");
+    expect(Object.keys(measured.pages)).toContain("/");
+    expect(measured.shared).toBeGreaterThan(0);
+    expect(checkBudget(measured).ok).toBe(true);
   });
 });
