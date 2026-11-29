@@ -12,6 +12,7 @@
     "eval": "vitest run evals",
     "check": "node scripts/check.mjs",
     "e2e": "playwright test",
+    "hooks": "git config core.hooksPath .githooks",
     "typecheck": "tsc --noEmit",
     "coverage": "vitest run --coverage",
     "format": "prettier --write .",

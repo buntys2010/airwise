@@ -135,7 +135,7 @@ describe("language toggle", () => {
     localStorage.setItem("airwise.lang", "hi");
     renderPage();
     await waitFor(() => expect(document.documentElement.lang).toBe("hi"));
-    fireEvent.click(screen.getByRole("button", { name: "English" }));
+    fireEvent.click(screen.getByRole("button", { name: /English/ }));
     expect(document.documentElement.lang).toBe("en");
     expect(screen.getByRole("heading", { level: 1 }).textContent).toMatch(/^Today's air is/);
   });

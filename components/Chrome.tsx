@@ -56,7 +56,7 @@ function LangToggle() {
       <button
         type="button"
         aria-pressed={lang === "en"}
-        aria-label="English"
+        aria-label="EN English"
         lang="en"
         onClick={() => setLang("en")}
       >
