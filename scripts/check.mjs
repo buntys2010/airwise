@@ -9,7 +9,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { checkBudget, PAGE_BUDGET_KB, readBundleStats } from "./budget.mjs";
+import { checkBudget, measureBuild, PAGE_BUDGET_KB } from "./budget.mjs";
 
 const shell = process.platform === "win32";
 const run = (cmd, args, opts = {}) =>
@@ -76,7 +76,7 @@ if (!report) {
 const build = run("npx", ["next", "build"]);
 if (build.status !== 0) row("Build", false, "FAIL (run npm run build)");
 else {
-  const result = checkBudget(readBundleStats());
+  const result = checkBudget(measureBuild(".next"));
   row(
     "First-load JS",
     result.ok,

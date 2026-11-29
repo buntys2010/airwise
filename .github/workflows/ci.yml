@@ -35,7 +35,7 @@ jobs:
       - name: Build and check the bundle budget
         run: |
           npm run build
-          node scripts/budget.mjs
+          node scripts/budget.mjs .next
       - name: Smoke test the production build
         run: |
           npx next start -p 3100 &
