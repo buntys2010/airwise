@@ -60,6 +60,15 @@
     },
     "madge": {
       "typescript": "$typescript"
+    },
+    "dependency-tree": {
+      "typescript": "$typescript"
+    },
+    "filing-cabinet": {
+      "typescript": "$typescript"
+    },
+    "precinct": {
+      "typescript": "$typescript"
     }
   },
   "engines": {
