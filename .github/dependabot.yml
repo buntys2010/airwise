@@ -8,6 +8,11 @@ updates:
       # typescript-eslint supports TypeScript below 6.1 only; a newer compiler breaks `npm ci`. Lift once it supports 7.
       - dependency-name: typescript
         versions: [">=6.1.0"]
+      # eslint-plugin-jsx-a11y supports ESLint up to 9; ESLint 10 and @eslint/js 10 break `npm ci` until it catches up.
+      - dependency-name: eslint
+        versions: [">=10.0.0"]
+      - dependency-name: "@eslint/js"
+        versions: [">=10.0.0"]
   - package-ecosystem: npm
     directory: /mcp
     schedule: { interval: weekly }
